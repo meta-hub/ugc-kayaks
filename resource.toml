@@ -1,0 +1,6 @@
+[resource]
+description = "Kayaks: carry a kayak and strap it on a car's rack. For now only the N292 research probe (kayaklab): /kl."
+version = "0.0.1"
+
+[scripts]
+client = ["kayaklab.lua"]
