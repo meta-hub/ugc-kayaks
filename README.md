@@ -23,8 +23,11 @@ marked by name.
 **Carrying (does the game's carry task take a kayak?)**
 
 - `/car kayak`, stand next to it.
-- `/kl carry` tries the game's most used carry config; `/kl carry next` the
-  next one (57 in all); `/kl carry 5 back` config 5 on the back slot (slots:
-  `none`, `left`, `right`, `back`). Each prints whether the game took it.
+- `/kl carry` tries every carry config the game's scripts use (57) on slots
+  `none`, `back` and `left`, by itself, in about 3 minutes. Stand still. It
+  prints `TOOK IT` for any the game accepts and a summary at the end.
+  `/kl stop` stops it.
+- `/kl carry 5 back` tries one config on one slot and leaves it on, to look at
+  a hit (slots: `none`, `left`, `right`, `back`).
 - `/kl plain` holds it overhead the way the mod will.
 - `/kl drop` lets go.

@@ -2,8 +2,9 @@
 -- docs/CARRY-AND-ROOF-LOADS.md). Two questions only:
 --   1. Is each rack (Roof, Rear Bed) one part of its own?  /kl remember, fit
 --      it at a mod shop, /kl diff.  /kl parts lists a car's parts.
---   2. Does TASK_CARRIABLE take a kayak when a script forces it?  /kl carry,
---      /kl carry next.  /kl plain is the overhead attach the mod will use.
+--   2. Does TASK_CARRIABLE take a kayak when a script forces it?  /kl carry
+--      tries every config by itself; /kl carry <n> [slot] one, to look at.
+--      /kl plain is the overhead attach the mod will use.
 --      /kl drop lets go.
 -- Everything prints to the F8 console and ugc.log. Removed when N292 closes.
 
@@ -147,14 +148,22 @@ end
 
 -- 2. Carrying --------------------------------------------------------------------
 
-local tried = 0 -- index into CONFIGS of the last try
+local sweeping = false
+local stopAsked = false
+
+-- Whether the game holds `k` for the player: the carry task took it.
+local function took(k)
+    local ped = me()
+    return PED.GetFirstEntityPedIsCarrying(ped) == k
+        or ENTITY.GetEntityAttachedTo(k) == ped
+        or PED.IsPedCarryingSomething(ped, 0) == true
+end
 
 local function report(k, label)
     local ped = me()
-    local holding = PED.GetFirstEntityPedIsCarrying(ped)
-    local on = ENTITY.GetEntityAttachedTo(k)
-    say(("%s: carrying=%s first carried=%s kayak attached to=%s (me=%s)"):format(label,
-        tostring(PED.IsPedCarryingSomething(ped, 0)), tostring(holding), tostring(on), tostring(ped)))
+    say(("%s: took=%s carrying=%s first carried=%s kayak attached to=%s (me=%s)"):format(label,
+        tostring(took(k)), tostring(PED.IsPedCarryingSomething(ped, 0)),
+        tostring(PED.GetFirstEntityPedIsCarrying(ped)), tostring(ENTITY.GetEntityAttachedTo(k)), tostring(ped)))
 end
 
 local function letGo(k)
@@ -164,44 +173,104 @@ local function letGo(k)
     end
 end
 
-local function carry(which, slotName)
-    local k = kayak()
-    if not k then
-        return say("no kayak within 4 m (/car kayak)")
-    end
-    if which == "next" then
-        tried = tried % #CONFIGS + 1
-    elseif tonumber(which) then
-        tried = math.max(1, math.min(#CONFIGS, math.floor(tonumber(which))))
-    elseif tried == 0 then
-        tried = 1
-    end
-    local slot = SLOTS[slotName or "none"]
-    if not slot then
-        return say("slot is one of none, left, right, back")
-    end
-    local cfg = CONFIGS[tried]
+-- One try: the scripts' recipe (request, wait, TASK_CARRIABLE). Leaves the
+-- kayak held if the game took it.
+local function try(k, cfg, slot, wait)
     local ped = me()
+    letGo(k)
+    TASK.ClearPedTasks(ped, false, false)
+    TASK.RequestCarriableConfig(cfg, ped)
+    local waited = 0
+    while not TASK.HasRequestedCarriableConfigLoaded(cfg, ped) and waited < 1000 do
+        Thread.sleep(100)
+        waited = waited + 100
+    end
+    TASK.TaskCarriable(k, cfg, ped, slot, 0)
+    Thread.sleep(wait)
+    return took(k), waited < 1000
+end
+
+local function describe(k)
     local options = {}
     for i = 0, 3 do
         options[#options + 1] = hex(ENTITY.GetOptimalCarryConfig(k, i))
     end
     say(("kayak carriable=%s, optimal configs [%s]"):format(tostring(TASK.GetIsCarriableEntity(k)),
         table.concat(options, " ")))
-    letGo(k)
-    TASK.RequestCarriableConfig(cfg, ped)
-    local waited = 0
-    while not TASK.HasRequestedCarriableConfigLoaded(cfg, ped) and waited < 3000 do
-        Thread.sleep(100)
-        waited = waited + 100
+end
+
+-- `/kl carry`: every config on each slot, by itself; a summary at the end.
+local function sweep()
+    if sweeping then
+        return say("already sweeping (/kl stop)")
     end
-    local label = ("config %d/%d %s slot %s"):format(tried, #CONFIGS, hex(cfg), slotName or "none")
-    if waited >= 3000 then
-        say(label .. ": never loaded, trying anyway")
+    local k = kayak()
+    if not k then
+        return say("no kayak within 4 m (/car kayak)")
     end
-    TASK.TaskCarriable(k, cfg, ped, slot, 0)
-    Thread.sleep(1500)
-    report(k, label)
+    sweeping, stopAsked = true, false
+    describe(k)
+    local hits, loaded, n = {}, 0, 0
+    local total = #CONFIGS * 3
+    say(("sweeping %d tries (57 configs x slots none, back, left), about 3 min; stand still, /kl stop to stop"):format(total))
+    for _, slotName in ipairs({ "none", "back", "left" }) do
+        for i, cfg in ipairs(CONFIGS) do
+            if stopAsked then
+                break
+            end
+            k = kayak()
+            if not k then
+                say("lost the kayak (more than 4 m away), stopping")
+                stopAsked = true
+                break
+            end
+            local ok, didLoad = try(k, cfg, SLOTS[slotName], 700)
+            n = n + 1
+            if didLoad then
+                loaded = loaded + 1
+            end
+            if ok then
+                hits[#hits + 1] = ("%d %s %s"):format(i, hex(cfg), slotName)
+                say(("TOOK IT: config %d %s slot %s"):format(i, hex(cfg), slotName))
+            end
+            if n % 20 == 0 then
+                say(("%d/%d tried, %d took it"):format(n, total, #hits))
+            end
+        end
+    end
+    k = kayak()
+    if k then
+        letGo(k)
+    end
+    TASK.ClearPedTasks(me(), false, false)
+    sweeping = false
+    say(("sweep done: %d tried, %d configs loaded, %d took it%s"):format(n, loaded, #hits,
+        #hits > 0 and (": " .. table.concat(hits, "; ") .. " (look at one with /kl carry <n> <slot>)") or ""))
+end
+
+-- `/kl carry <n> [slot]`: one config, left on so you can look at it.
+local function carryOne(which, slotName)
+    local k = kayak()
+    if not k then
+        return say("no kayak within 4 m (/car kayak)")
+    end
+    local idx = math.max(1, math.min(#CONFIGS, math.floor(tonumber(which))))
+    local slot = SLOTS[slotName or "none"]
+    if not slot then
+        return say("slot is one of none, left, right, back")
+    end
+    describe(k)
+    local _, didLoad = try(k, CONFIGS[idx], slot, 1500)
+    report(k, ("config %d/%d %s slot %s%s"):format(idx, #CONFIGS, hex(CONFIGS[idx]), slotName or "none",
+        didLoad and "" or " (never loaded)"))
+end
+
+local function carry(which, slotName)
+    if which and tonumber(which) then
+        carryOne(which, slotName)
+    else
+        sweep()
+    end
 end
 
 -- The overhead carry the mod will use: upside down on the ped's root.
@@ -231,7 +300,7 @@ end
 
 Commands.register {
     name = "kl",
-    help = "Kayak probe (N292): parts, remember, diff, carry [n|next] [none|left|right|back], plain, drop",
+    help = "Kayak probe (N292): parts, remember, diff, carry (all configs), carry <n> [none|left|right|back], stop, plain, drop",
     params = {
         { name = "what", type = "string" },
         { name = "a", type = "string", optional = true },
@@ -248,12 +317,15 @@ Commands.register {
                     diff()
                 elseif args.what == "carry" then
                     carry(args.a, args.b)
+                elseif args.what == "stop" then
+                    stopAsked = true
+                    say(sweeping and "stopping after this try" or "nothing to stop")
                 elseif args.what == "plain" then
                     plain()
                 elseif args.what == "drop" then
                     drop()
                 else
-                    say("one of: parts, remember, diff, carry [n|next] [slot], plain, drop")
+                    say("one of: parts, remember, diff, carry, carry <n> [slot], stop, plain, drop")
                 end
             end)
             if not ok then
