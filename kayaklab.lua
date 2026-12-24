@@ -4,7 +4,7 @@
 --      it at a mod shop, /kl diff.  /kl parts lists a car's parts.
 --   2. Does TASK_CARRIABLE take a kayak when a script forces it?  /kl carry
 --      tries every config by itself; /kl carry <n> [slot] one, to look at.
---      /kl plain is the overhead attach the mod will use.
+--      /kl plain is the shoulder carry the mod will use, tuned live with keys.
 --      /kl drop lets go.
 -- Everything prints to the F8 console and ugc.log. Removed when N292 closes.
 
@@ -273,38 +273,118 @@ local function carry(which, slotName)
     end
 end
 
--- The overhead carry the mod will use: upside down on the ped's root.
+-- The carry the mod will use: a plain attach to the ped's root (the root is
+-- about 1 m above the feet). It starts on the right shoulder, tipped on its
+-- side, and is tuned live with keys; the pose that looks right goes into the
+-- mod's loads.lua.
+local pose = { x = 0.22, y = 0.0, z = 0.45, pitch = 0, roll = 90, yaw = 0 } -- metres, degrees
+local STEPS = { { 0.01, 1, "fine" }, { 0.05, 5, "normal" }, { 0.25, 15, "large" } }
+local step = 2
+local held -- the kayak attached by /kl plain, while tuning
+
+local function poseText()
+    return ("x=%.2f y=%.2f z=%.2f pitch=%.0f roll=%.0f yaw=%.0f (step %s)"):format(pose.x, pose.y, pose.z,
+        pose.pitch, pose.roll, pose.yaw, STEPS[step][3])
+end
+
+local function hold(k)
+    local r = math.pi / 180
+    ENTITY.AttachEntityToEntity(k, me(), 0, { x = pose.x, y = pose.y, z = pose.z },
+        { x = pose.pitch * r, y = pose.roll * r, z = pose.yaw * r }, false, false, false, false, ORDER)
+    ENTITY.SetEntityNoCollisionEntity(k, me(), false)
+end
+
 local function plain()
     local k = kayak()
     if not k then
         return say("no kayak within 4 m (/car kayak)")
     end
-    local ped = me()
     letGo(k)
-    ENTITY.AttachEntityToEntity(k, ped, 0, { x = 0, y = 0, z = 0.95 }, { x = 0, y = math.pi, z = 0 },
-        false, false, false, false, ORDER)
-    ENTITY.SetEntityNoCollisionEntity(k, ped, false)
+    hold(k)
+    held = k
     Thread.sleep(200)
-    report(k, "plain overhead attach")
+    report(k, "shoulder carry")
+    say("tune it: arrows move forward/back/left/right, Page Up/Down up/down, Insert/Delete turn, "
+        .. "Home/End roll, 9/0 pitch, Backspace step size, Enter prints the pose. /kl drop lets go. " .. poseText())
 end
 
 local function drop()
-    local k = kayak()
+    local k = held or kayak()
+    held = nil
     if not k then
         return say("no kayak within 4 m")
     end
     letGo(k)
     TASK.ClearPedTasks(me(), false, false)
-    say("let go")
+    say("let go; last pose " .. poseText())
+end
+
+-- `/kl pose x y z pitch roll yaw`: exact values.
+local function setPose(text)
+    local v = {}
+    for n in (text or ""):gmatch("%S+") do
+        v[#v + 1] = tonumber(n)
+    end
+    if #v ~= 6 then
+        return say("pose needs six numbers: x y z pitch roll yaw (metres, degrees)")
+    end
+    pose.x, pose.y, pose.z, pose.pitch, pose.roll, pose.yaw = v[1], v[2], v[3], v[4], v[5], v[6]
+    if held and ENTITY.DoesEntityExist(held) then
+        hold(held)
+    end
+    say(poseText())
+end
+
+-- Keys for tuning, each its own command (a bound key fires once per press).
+local function nudge(field, sign, angle)
+    return function()
+        if not (held and ENTITY.DoesEntityExist(held)) then
+            return
+        end
+        local amount = angle and STEPS[step][2] or STEPS[step][1]
+        pose[field] = pose[field] + sign * amount
+        hold(held)
+        say(poseText())
+    end
+end
+
+local TUNE = {
+    { "klfwd", "UP", nudge("y", 1) },
+    { "klback", "DOWN", nudge("y", -1) },
+    { "klright", "RIGHT", nudge("x", 1) },
+    { "klleft", "LEFT", nudge("x", -1) },
+    { "klup", "PAGEUP", nudge("z", 1) },
+    { "kldown", "PAGEDOWN", nudge("z", -1) },
+    { "klturnl", "INSERT", nudge("yaw", 1, true) },
+    { "klturnr", "DELETE", nudge("yaw", -1, true) },
+    { "klrolll", "HOME", nudge("roll", -1, true) },
+    { "klrollr", "END", nudge("roll", 1, true) },
+    { "klpitchu", "9", nudge("pitch", 1, true) },
+    { "klpitchd", "0", nudge("pitch", -1, true) },
+    { "klstep", "BACKSPACE", function()
+        if held then
+            step = step % #STEPS + 1
+            say(poseText())
+        end
+    end },
+    { "klprint", "ENTER", function()
+        if held then
+            say("pose: /kl pose " .. ("%.2f %.2f %.2f %.0f %.0f %.0f"):format(pose.x, pose.y, pose.z, pose.pitch,
+                pose.roll, pose.yaw))
+        end
+    end },
+}
+for _, t in ipairs(TUNE) do
+    Commands.register { name = t[1], help = "kayak probe tuning key", key = t[2], run = t[3] }
 end
 
 Commands.register {
     name = "kl",
-    help = "Kayak probe (N292): parts, remember, diff, carry (all configs), carry <n> [none|left|right|back], stop, plain, drop",
+    help = "Kayak probe (N292): parts, remember, diff, carry, carry <n> [slot], stop, plain (shoulder carry, tune with keys), pose x y z pitch roll yaw, drop",
     params = {
         { name = "what", type = "string" },
         { name = "a", type = "string", optional = true },
-        { name = "b", type = "string", optional = true },
+        { name = "b", type = "rest", optional = true },
     },
     run = function(_, args)
         Thread.spawn(function()
@@ -322,10 +402,12 @@ Commands.register {
                     say(sweeping and "stopping after this try" or "nothing to stop")
                 elseif args.what == "plain" then
                     plain()
+                elseif args.what == "pose" then
+                    setPose(((args.a or "") .. " " .. (args.b or "")))
                 elseif args.what == "drop" then
                     drop()
                 else
-                    say("one of: parts, remember, diff, carry, carry <n> [slot], stop, plain, drop")
+                    say("one of: parts, remember, diff, carry, carry <n> [slot], stop, plain, pose x y z pitch roll yaw, drop")
                 end
             end)
             if not ok then
