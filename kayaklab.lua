@@ -274,10 +274,11 @@ local function carry(which, slotName)
 end
 
 -- The carry the mod will use: a plain attach to the ped's root (the root is
--- about 1 m above the feet). It starts on the right shoulder, tipped on its
--- side, and is tuned live with keys; the pose that looks right goes into the
+-- about 1 m above the feet). It starts at the pose tuned in game, and is
+-- tuned live with keys; the pose that looks right goes into the
 -- mod's loads.lua.
-local pose = { x = 0.22, y = 0.0, z = 0.45, pitch = 0, roll = 90, yaw = 0 } -- metres, degrees
+-- Brayden's pose from N292 (2026-12-24): on the left shoulder.
+local pose = { x = -0.28, y = 0.05, z = 0.20, pitch = 30, roll = -100, yaw = 175 } -- metres, degrees
 local STEPS = { { 0.01, 1, "fine" }, { 0.05, 5, "normal" }, { 0.25, 15, "large" } }
 local step = 2
 local held -- the kayak attached by /kl plain, while tuning

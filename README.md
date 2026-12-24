@@ -29,7 +29,7 @@ marked by name.
   `/kl stop` stops it.
 - `/kl carry 5 back` tries one config on one slot and leaves it on, to look at
   a hit (slots: `none`, `left`, `right`, `back`).
-- `/kl plain` puts it on your right shoulder, tipped on its side, and lets you
+- `/kl plain` puts it on your left shoulder (the pose tuned in game) and lets you
   tune it live: arrows move it forward, back, left and right, Page Up/Down up
   and down, Insert/Delete turn it, Home/End roll it, 9/0 pitch it, Backspace
   changes the step (1 cm / 5 cm / 25 cm, 1° / 5° / 15°), Enter prints the pose.
