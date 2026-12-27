@@ -494,6 +494,8 @@ local function partList(e)
     return list
 end
 
+local clipboard           -- slots copied with Copy slots
+
 local function panel()
     local e = editing
     send("editor", {
@@ -504,6 +506,7 @@ local function panel()
         slots = e.slots,
         selected = e.selected,
         canUndo = #e.undo > 0,
+        canPaste = clipboard ~= nil,
         dirty = e.dirty,
         saved = layouts[layoutKey(e.model, e.part)] ~= nil,
     })
@@ -665,6 +668,32 @@ function asks.remove()
             e.selected = #e.slots > 0 and math.min(e.selected, #e.slots) or nil
         end)
     end
+end
+
+-- Copy and paste: slots from one layout into another, even another car's.
+function asks.copy()
+    local e = editing
+    if #e.slots == 0 then
+        return say("No slots to copy.", true)
+    end
+    clipboard = copySlots(e.slots)
+    say(("Copied %d slot%s."):format(#clipboard, #clipboard == 1 and "" or "s"))
+end
+
+function asks.paste()
+    local e = editing
+    if not clipboard then
+        return say("Copy some slots first.", true)
+    end
+    if #e.slots + #clipboard > CONFIG.mostSlots then
+        return say(("A layout holds at most %d slots."):format(CONFIG.mostSlots), true)
+    end
+    change(function()
+        for _, s in ipairs(copySlots(clipboard)) do
+            e.slots[#e.slots + 1] = s
+        end
+        e.selected = #e.slots
+    end)
 end
 
 function asks.undo()

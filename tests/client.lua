@@ -451,6 +451,31 @@ do
 end
 
 do
+    -- Copy a layout's slots, paste them on a rack.
+    local w = boot()
+    w.add("rebel", { 0, 0, 0.5 }, 0, { 7, ROOF })
+    w.pedAt = { 3, 0, 1 }
+    w.layouts({ { model = modelHex("rebel"), part = NONE, slots = {
+        { fits = "kayak", offset = { 0.4, 0.2, 1.5 }, rotation = { 0, 180, 0 } },
+        { fits = "kayak", offset = { -0.4, 0.2, 1.5 }, rotation = { 0, 180, 0 } },
+    } } }, true)
+    w.commands.kayakrack.run()
+    local e = w.api.state().editing
+    check(#e.slots == 2 and not w.panel().canPaste, "No part's two slots, nothing to paste yet")
+    w.ask({ ask = "copy" })
+    check(w.panel().canPaste, "copied")
+    w.ask({ ask = "pick", part = partHex(ROOF) })
+    check(#e.slots == 0, "the rack has none")
+    w.ask({ ask = "paste" })
+    check(#e.slots == 2 and near(e.slots[2].offset[1], -0.4) and e.dirty, "pasted: both slots, not saved yet")
+    e.slots[1].offset[1] = 9
+    w.ask({ ask = "paste" })
+    check(#e.slots == 4 and near(e.slots[3].offset[1], 0.4), "the clipboard is a copy, not the slots")
+    w.ask({ ask = "undo" })
+    check(#e.slots == 2, "undo takes a paste back")
+end
+
+do
     -- Remember parts, fit a rack, reopen: it is marked new.
     local w = boot()
     local truck = w.add("rebel", { 0, 0, 0.5 }, 0, { 7, 9 })

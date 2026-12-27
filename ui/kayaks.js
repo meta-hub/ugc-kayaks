@@ -8,6 +8,7 @@ const ask = (name, data = {}) => ugc.send({ ...data, ask: name })
 let state = null
 let setup = { key: "E", move: [0.05, 0.5, 0.01], turn: [5, 45, 0.5] }
 let confirming = null
+let allParts = false
 
 const NUDGE_KEYS = new Set([
   "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "PageUp", "PageDown",
@@ -32,14 +33,21 @@ function show() {
   $("panel").hidden = !s || !s.open
   if (!s || !s.open) return
   $("model").textContent = s.model
-  const sel = $("part")
-  sel.replaceChildren(...s.parts.map(p => {
-    const o = document.createElement("option")
-    o.value = p.part
-    o.textContent = partLabel(p)
-    return o
+  // An offscreen page can't open a <select>'s list, so the parts are a list
+  // of our own: racks, parts with a layout, new parts, and the one picked;
+  // the rest behind "All parts".
+  const short = p => p.group || p.layout || p.new || p.part === s.part || p.part === s.parts[0].part
+  const shown = allParts ? s.parts : s.parts.filter(short)
+  $("parts").replaceChildren(...shown.map(p => {
+    const li = document.createElement("li")
+    li.textContent = partLabel(p)
+    li.classList.toggle("selected", p.part === s.part)
+    li.onclick = () => { if (p.part !== s.part) ask("pick", { part: p.part }) }
+    return li
   }))
-  sel.value = s.part
+  const hidden = s.parts.length - s.parts.filter(short).length
+  $("all-parts").hidden = hidden === 0
+  $("all-parts").textContent = allParts ? "Racks only" : `All parts (${hidden} more)`
   $("saved").textContent = s.saved ? (s.dirty ? "saved layout, changed" : "saved layout") : (s.dirty ? "not saved" : "no layout yet")
   $("slots").replaceChildren(...s.slots.map((slot, i) => {
     const li = document.createElement("li")
@@ -58,6 +66,8 @@ function show() {
     input.value = input.dataset.field === "offset" ? fmt(v, 3) : fmt(v, 2)
   }
   for (const id of ["duplicate", "mirror", "flip", "remove"]) $(id).disabled = !slot
+  $("copy").disabled = s.slots.length === 0
+  $("paste").disabled = !s.canPaste
   $("undo").disabled = !s.canUndo
   $("delete-layout").disabled = !s.saved
   $("steps").textContent =
@@ -93,7 +103,9 @@ ugc.onMessage(data => {
   }
 })
 
-$("part").onchange = e => ask("pick", { part: e.target.value })
+$("all-parts").onclick = () => { allParts = !allParts; show() }
+$("copy").onclick = () => ask("copy")
+$("paste").onclick = () => ask("paste")
 $("remember").onclick = () => ask("remember")
 $("add").onclick = () => ask("add")
 $("duplicate").onclick = () => ask("duplicate")
@@ -138,7 +150,7 @@ document.addEventListener("keydown", e => {
     return
   }
   // Typing a number is typing, not nudging.
-  if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return
+  if (e.target instanceof HTMLInputElement) return
   const key = e.key.length === 1 ? e.key.toLowerCase() : e.key
   if (NUDGE_KEYS.has(key)) {
     e.preventDefault()

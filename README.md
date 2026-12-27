@@ -16,8 +16,7 @@ strapped on. A kayak strapped on someone else's car belongs to that car's
 owner from then on, as the car does.
 
 **Placing slots** (staff with `kayaks.edit`). Stand by a car, or sit in it,
-and type `/kayakrack`. The panel lists the car's parts, roof and bed racks
-first, named where the mod shop's catalogue names them. Pick the rack (or
+and type `/kayakrack`. The panel lists the car's roof and bed racks, named where the mod shop's catalogue names them. Pick the rack (or
 **No part** for one the model always has), **Add slot**, and move the ghost
 kayak:
 
@@ -30,7 +29,9 @@ kayak:
 | Z, X | Roll | 5° / 45° / 0.5° |
 
 The panel also takes numbers, and has zero, flip (roll 180°), mirror (the same
-slot on the other side), duplicate and undo. While the editor is open a camera
+slot on the other side), duplicate and undo. **Copy slots** and **Paste
+slots** move a layout to another rack, or to a car like it. Other parts are
+under **All parts**. While the editor is open a camera
 circles the car and looks at the selected slot: drag on the screen to turn it,
 and use the wheel to zoom.
 **Save** sends the layout to the server, which keeps it and sends it to
