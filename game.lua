@@ -98,7 +98,7 @@ end
 ShoulderCarry = { works = true }
 
 local CARRY_CONFIG = 0xD1AC017E
-local LETTING_GO = 6 -- GET_CARRIABLE_ENTITY_STATE: 5 carried, then 6, then 0 (Drop) or 3 (Throw)
+local CARRIED, LETTING_GO = 5, 6 -- GET_CARRIABLE_ENTITY_STATE: 5, then 6, then 0 (Drop) or 3 (Throw)
 
 local function delete(ped)
     if not ped or not ENTITY.DoesEntityExist(ped) then
@@ -149,21 +149,33 @@ end
 
 -- Where the carry is: "starting", "carried", "letting go", "ended" (the
 -- game's Drop or Throw, or anything else that ended it), or "failed" (the
--- game never took the ped).
-function ShoulderCarry.state(c)
+-- game never took the ped). Carried is the ped's own state (5, then 6) or
+-- the player carrying something; once carried, anything else is the end.
+local function read(c)
     if not ENTITY.DoesEntityExist(c.ped) then
-        return "ended"
+        return "ended", "the ped is gone"
     end
-    local ok, carrying = pcall(PED.IsPedCarryingSomething, PLAYER.PlayerPedId(), 0)
-    local _, state = pcall(ENTITY.GetCarriableEntityState, c.ped)
-    if ok and carrying then
+    local okC, carrying = pcall(PED.IsPedCarryingSomething, PLAYER.PlayerPedId(), 0)
+    local okS, state = pcall(ENTITY.GetCarriableEntityState, c.ped)
+    state = okS and math.tointeger(state) and (state & 0xFFFFFFFF) or nil
+    local why = ("carrying=%s state=%s"):format(okC and tostring(carrying) or "?", tostring(state))
+    if state == CARRIED or state == LETTING_GO or (state == nil and okC and carrying == true) then
         c.carried = true
-        return state == LETTING_GO and "letting go" or "carried"
+        return state == LETTING_GO and "letting go" or "carried", why
     end
     if not c.carried then
-        return Timer.now() - c.since < 2000 and "starting" or "failed"
+        return Timer.now() - c.since < 3000 and "starting" or "failed", why
     end
-    return "ended"
+    return "ended", why
+end
+
+function ShoulderCarry.state(c)
+    local now, why = read(c)
+    if now ~= c.last then
+        Log.info(("kayaks: carry pose %s (%s)"):format(now, why))
+        c.last = now
+    end
+    return now
 end
 
 -- Ends the pose at once, and the ped with it.

@@ -189,7 +189,7 @@ local function boot(opts)
         }
         env.ENTITY.GetEntityModel = function(e) return e == PED and modelKey("player_zero") or car(e).key end
         env.ENTITY.SetEntityHealth = function(e, h) car(e).health = h end
-        env.ENTITY.GetCarriableEntityState = function() return w.carryState or 5 end
+        env.ENTITY.GetCarriableEntityState = function(e) if w.carry == e then return 5 end; return w.carryState or 0 end
         env.TASK.RequestCarriableConfig = function() end
         env.TASK.HasRequestedCarriableConfigLoaded = function() return true end
         env.TASK.TaskCarriable = function(ped, config, carrier, slot, flags)
@@ -426,11 +426,8 @@ do
     w.used = w.prompt
     w.tick()
     w.flush()
-    w.tick()
-    w.tick()
-    w.tick()
-    w.tick()
-    check(w.cars[kayak].on == PED and w.api.state().carrying, "no pose after 2 s: still carried")
+    for _ = 1, 6 do w.tick() end
+    check(w.cars[kayak].on == PED and w.api.state().carrying, "no pose after 3 s: still carried")
     local peds = 0
     for _, c in pairs(w.cars) do if c.ped then peds = peds + 1 end end
     check(peds == 0, "the ped is gone")
