@@ -160,6 +160,9 @@ end
 
 local function partsOf(car)
     local ok, parts = pcall(Vehicles.parts, car)
+    if not ok then
+        Log.warn("kayaks: Vehicles.parts: " .. tostring(parts))
+    end
     return ok and parts or {}
 end
 
@@ -780,6 +783,12 @@ local function open()
         slots = {}, selected = nil, undo = {}, dirty = false, ghosts = {},
     }
     editing.parts = partList(editing)
+    local racks = 0
+    for _, p in ipairs(editing.parts) do
+        racks = racks + (p.group and 1 or 0)
+    end
+    Log.info(("kayaks: editing %s, %d parts on it, %d of them racks this mod knows"):format(
+        editing.model, #editing.parts - 1, racks))
     asks.pick({ part = NONE })
     hint(nil)
     RackCam.start()
