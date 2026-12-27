@@ -1,6 +1,6 @@
 [resource]
-description = "Kayaks: carry a kayak and strap it on a car's rack. For now only the N292 research probe (kayaklab): /kl."
+description = "Kayaks: carry a kayak and strap it on a car's rack. Being built (gta6-ugc-mp N295); for now it holds only the names of the mod shop's roof and bed options."
 version = "0.0.1"
 
 [scripts]
-client = ["racks.lua", "kayaklab.lua"] # racks.lua sets RACKS
+client = ["racks.lua"] # racks.lua sets RACKS
