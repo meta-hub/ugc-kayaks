@@ -24,8 +24,11 @@ function partLabel(p) {
   return `${p.layout ? "● " : ""}${p.new ? "NEW " : ""}${group}${name}`
 }
 
+// Lua sends an empty table as {}, not [].
+const list = v => Array.isArray(v) ? v : Object.values(v || {})
+
 function show() {
-  const s = state
+  const s = state && { ...state, parts: list(state.parts), slots: list(state.slots) }
   $("panel").hidden = !s || !s.open
   if (!s || !s.open) return
   $("panel").classList.toggle("unfocused", !s.focused)
