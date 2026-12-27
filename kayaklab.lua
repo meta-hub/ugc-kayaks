@@ -155,24 +155,6 @@ for name in pairs(RACKS.models) do
     modelName[Hash.modelKey(name)] = name
 end
 
-local function isRack(cat, name)
-    return (cat == "roof" or cat == "truckbed")
-        and (name:find("rack", 1, true) or name:find("roof_att", 1, true)) ~= nil
-end
-
-local function signed32(n)
-    n = n & 0xFFFFFFFF
-    return n >= 0x80000000 and n - 0x100000000 or n
-end
-
-local function slotOf(n)
-    local ok, slot = pcall(VEHICLE.N_0xAC7E989CA0303B7A, signed32(n))
-    if ok and math.tointeger(slot) and slot ~= 0 then
-        return hex(slot)
-    end
-    return "?"
-end
-
 local function racks()
     local c = car()
     if not c then
@@ -186,10 +168,10 @@ local function racks()
     end
     local rows = {}
     local function consider(cat, full, label)
-        if isRack(cat, full) then
+        do
             local a, b = Hash.joaat(full) & 0xFFFFFFFF, Hash.joaat("vehiclemod_" .. full) & 0xFFFFFFFF
             local mark = on[a] and "ON (part)" or on[b] and "ON (item)" or "off"
-            rows[#rows + 1] = ("%s %s \"%s\" %s slot=%s"):format(mark, full, label, cat, slotOf(b))
+            rows[#rows + 1] = ("%s %s \"%s\" %s"):format(mark, full, label, cat)
         end
     end
     for _, row in ipairs(name and RACKS.models[name] or {}) do
@@ -202,7 +184,7 @@ local function racks()
     for _ in pairs(on) do
         count = count + 1
     end
-    say(("%s (0x%016X), %d parts on it, %d racks in the catalogue:"):format(name or "a model the catalogue lacks",
+    say(("%s (0x%016X), %d parts on it, %d roof and bed options in the catalogue:"):format(name or "a model the catalogue lacks",
         model, count, #rows))
     for _, line in ipairs(rows) do
         say("  " .. line)
