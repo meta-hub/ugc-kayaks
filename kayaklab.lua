@@ -2,13 +2,15 @@
 -- docs/CARRY-AND-ROOF-LOADS.md). Two questions:
 --
 --   1. Can the player hold a shoulder-carry pose while carrying a kayak? The
---      kayak isn't carriable (N292), but the player's duffle bag is. Carry a
---      hidden bag through the game's carry system for its pose, and fix the
---      kayak on the shoulder as the mod does.
---        /kl bag [n] [slot]  carry the bag with config n (default 1) on a slot
---                            (back, none, left, right; default back)
---        /kl bags            every config on each slot; lists the ones that took
---        /kl hide, /kl show  the bag out of sight, and back
+--      kayak isn't carriable (N292), and props can't be spawned (Vehicles.spawn
+--      refuses them), but peds can, and the game carries people over the
+--      shoulder. Carry an invisible ped through the game's carry system for
+--      its pose, and fix the kayak on the shoulder as the mod does.
+--        /kl body [n] [flags] [alive]  carry a limp ped with config n (default
+--                            1) and flags (0, 16, 512, 1024; default 0)
+--        /kl bodies          every config with each flags value; lists the ones
+--                            that took
+--        /kl show, /kl hide  the ped in sight (it starts hidden), and not
 --        /kl kayak           fix the nearest kayak on the shoulder as well
 --        /kl pose x y z pitch roll heading   move it (metres, degrees)
 --        /kl drop            let go of all of it
@@ -28,11 +30,11 @@
 
 local ORDER = 2
 local KAYAK = Hash.modelKey("kayak")
-local BAG = Hash.modelKey("prop_am_con_bag_player_duffle_01a")
+local PERSON = Hash.modelKey("s_m_m_security_00")
 local CONTEXT = Hash.joaat("INPUT_CONTEXT")
 
 -- Carry configs as the game's scripts pass them, most used first; the first
--- three carry bags on the back (counted over the decompiled scripts).
+-- three carry bags on the back, the fifth people (from the decompiled scripts).
 local CONFIGS = {
     0xF381087C, 0x55AC3519, 0xE6EA53BE, 0xDB25C84A, 0xD1AC017E, 0x16DA5CD7,
     0xE963CBE4, 0x33DB46AD, 0x1747DD87, 0x89406FF3, 0xF2ED335C, 0xE6E49FBA,
@@ -44,13 +46,6 @@ local CONFIGS = {
     0xFF2E53F5, 0xE1D98B2A, 0xD3BAB669, 0xB4871638, 0xA94AD656, 0x8129CF93,
     0x780AC65C, 0x7470C15A, 0x60639523, 0x5C9B0542, 0x464DEB28, 0x45D1A996,
     0x45193DDF, 0x3D615B0D, 0x3211997A,
-}
-
-local SLOTS = {
-    back = Hash.joaat("human_duffle_back"),
-    none = 0,
-    left = Hash.joaat("human_left_hand"),
-    right = Hash.joaat("human_right_hand"),
 }
 
 -- Interaction types the scripts register, most used first. The first is used
@@ -138,105 +133,115 @@ end
 
 -- 1. The carry pose ---------------------------------------------------------------
 
-local bag      -- the duffle bag, while there is one
+local body     -- the hidden ped carried for its pose, while there is one
 local kayak    -- the kayak on the shoulder, while there is one
 local stopAsked, sweeping = false, false
 local pose = {}
 for i, k in ipairs({ "x", "y", "z" }) do pose[k] = LOADS.kayak.carry.offset[i] end
 for i, k in ipairs({ "pitch", "roll", "heading" }) do pose[k] = LOADS.kayak.carry.rotation[i] end
 
-local function makeBag()
-    if bag and ENTITY.DoesEntityExist(bag) then
-        return bag
+local function deleteBody()
+    if body and ENTITY.DoesEntityExist(body) then
+        call("PED", "DetachCarriableEntity", body, false, false)
+        if ENTITY.IsEntityAttached(body) then
+            ENTITY.DetachEntity(body, true, true)
+        end
+        for _ = 1, 20 do
+            ENTITY.SetEntityAsMissionEntity(body, true, true)
+            if ENTITY.DeleteEntity(body) == 0 then break end
+        end
     end
+    body = nil
+end
+
+-- A ped beside the player, out of sight (Peds.spawn makes it invisible), and
+-- limp unless `alive`: the scripts carry people who can't walk.
+local function makeBody(alive)
+    deleteBody()
     local at = ENTITY.GetOffsetFromEntityInWorldCoords(me(), { x = 0, y = 0.8, z = 0 })
-    local ok, b = pcall(Vehicles.spawn, BAG, at, 0)
+    local ok, b = pcall(Peds.spawn, PERSON, at, 0)
     if not ok or not b or b == 0 then
-        say("the duffle bag couldn't be made: " .. tostring(b))
+        say("the ped couldn't be made: " .. tostring(b))
         return nil
     end
-    bag = b
-    say(("bag made: %s carriable=%s"):format(tostring(b), tostring(select(2, call("TASK", "GetIsCarriableEntity", b)))))
-    return bag
+    body = b
+    ENTITY.SetEntityAsMissionEntity(b, true, true)
+    if not alive then
+        call("ENTITY", "SetEntityHealth", b, 0, 0, false, false)
+    end
+    return b
 end
 
 local function carrying()
     local ped = me()
     local _, some = call("PED", "IsPedCarryingSomething", ped, 0)
     local _, first = call("PED", "GetFirstEntityPedIsCarrying", ped)
-    return some == true or (bag ~= nil and first == bag), first
-end
-
-local function letGoOfBag()
-    if bag and ENTITY.DoesEntityExist(bag) then
-        call("PED", "DetachCarriableEntity", bag, false, false)
-        if ENTITY.IsEntityAttached(bag) then
-            ENTITY.DetachEntity(bag, true, true)
-        end
-    end
+    return some == true or (body ~= nil and first == body), first
 end
 
 -- The scripts' recipe: request the config, wait for it, then the task.
-local function carryBag(cfg, slot, wait)
-    local b = makeBag()
+local function carryBody(cfg, flags, alive, wait)
+    local ped = me()
+    TASK.ClearPedTasks(ped, false, false)
+    local b = makeBody(alive)
     if not b then
         return false
     end
-    local ped = me()
-    letGoOfBag()
-    TASK.ClearPedTasks(ped, false, false)
+    Thread.sleep(300)
     call("TASK", "RequestCarriableConfig", cfg, ped)
     local waited = 0
     while not select(2, call("TASK", "HasRequestedCarriableConfigLoaded", cfg, ped)) and waited < 1000 do
         Thread.sleep(100)
         waited = waited + 100
     end
-    call("TASK", "TaskCarriable", b, cfg, ped, slot, 0)
+    call("TASK", "TaskCarriable", b, cfg, ped, 0, flags)
     Thread.sleep(wait)
     local took, first = carrying()
     return took, waited < 1000, first
 end
 
-local function bagOne(n, slotName)
-    n = tonumber(n) or 1
-    slotName = slotName or "back"
-    local cfg, slot = CONFIGS[n], SLOTS[slotName]
-    if not cfg or not slot then
-        return say(("config 1-%d, slot back|none|left|right"):format(#CONFIGS))
+local FLAGS = { 0, 16, 512, 1024 }
+
+local function bodyOne(n, flags, alive)
+    n, flags = tonumber(n) or 1, tonumber(flags) or 0
+    local cfg = CONFIGS[n]
+    if not cfg then
+        return say(("config 1-%d, then flags (0, 16, 512, 1024), then alive to keep the ped standing"):format(#CONFIGS))
     end
-    local took, loaded, first = carryBag(cfg, slot, 1500)
-    say(("bag config %d %s slot %s: loaded=%s took=%s carrying=%s attached to=%s (me=%s)"):format(n, hex(cfg), slotName,
-        tostring(loaded), tostring(took), tostring(first), tostring(bag and ENTITY.GetEntityAttachedTo(bag)), tostring(me())))
-    show(("bag %d %s: %s"):format(n, slotName, took and "carried" or "not carried"))
+    local took, loaded, first = carryBody(cfg, flags, alive == "alive", 2000)
+    say(("body config %d %s flags %d%s: loaded=%s took=%s carrying=%s attached to=%s (me=%s)"):format(n, hex(cfg), flags,
+        alive == "alive" and " alive" or "", tostring(loaded), tostring(took), tostring(first),
+        tostring(body and ENTITY.GetEntityAttachedTo(body)), tostring(me())))
+    show(("body %d flags %d: %s"):format(n, flags, took and "carried" or "not carried"))
 end
 
-local function bagSweep()
+local function bodySweep()
     if sweeping then
         return say("already sweeping (/kl stop)")
     end
     sweeping, stopAsked = true, false
     local hits, n = {}, 0
-    local total = #CONFIGS * 4
-    say(("sweeping %d tries (configs x back, none, left, right), about 4 min; stand still, /kl stop to stop"):format(total))
-    for _, slotName in ipairs({ "back", "none", "left", "right" }) do
+    local total = #CONFIGS * #FLAGS
+    say(("sweeping %d tries (configs x flags 0, 16, 512, 1024), about 6 min; stand still, /kl stop to stop"):format(total))
+    for _, flags in ipairs(FLAGS) do
         for i, cfg in ipairs(CONFIGS) do
             if stopAsked then break end
-            local took = carryBag(cfg, SLOTS[slotName], 700)
+            local took = carryBody(cfg, flags, false, 800)
             n = n + 1
             if took then
-                hits[#hits + 1] = ("%d %s"):format(i, slotName)
-                say(("TOOK IT: /kl bag %d %s"):format(i, slotName))
+                hits[#hits + 1] = ("%d %d"):format(i, flags)
+                say(("TOOK IT: /kl body %d %d"):format(i, flags))
             end
-            if n % 20 == 0 then
-                show(("bags: %d/%d, %d took"):format(n, total, #hits))
+            if n % 10 == 0 then
+                show(("bodies: %d/%d, %d took"):format(n, total, #hits))
             end
         end
     end
-    letGoOfBag()
+    deleteBody()
     TASK.ClearPedTasks(me(), false, false)
     sweeping = false
-    say(("bag sweep done: %d tried, %d took%s"):format(n, #hits, #hits > 0 and (": " .. table.concat(hits, "; ")) or ""))
-    show(("bags done: %d took"):format(#hits))
+    say(("body sweep done: %d tried, %d took%s"):format(n, #hits, #hits > 0 and (": " .. table.concat(hits, "; ")) or ""))
+    show(("bodies done: %d took"):format(#hits))
 end
 
 local function fixKayak()
@@ -272,15 +277,8 @@ local function dropAll()
         ENTITY.DetachEntity(kayak, true, true)
     end
     kayak = nil
-    letGoOfBag()
+    deleteBody()
     TASK.ClearPedTasks(me(), false, false)
-    if bag and ENTITY.DoesEntityExist(bag) then
-        for _ = 1, 20 do
-            ENTITY.SetEntityAsMissionEntity(bag, true, true)
-            if ENTITY.DeleteEntity(bag) == 0 then break end
-        end
-    end
-    bag = nil
     say("dropped")
 end
 
@@ -391,7 +389,7 @@ end
 
 -- Commands -------------------------------------------------------------------------
 
-local USAGE = "bag [n] [slot], bags, stop, hide, show, kayak, pose x y z pitch roll heading, drop, prompt [n], at [n], label <name|0xhex>, labels, text <name|0xhex>, unprompt"
+local USAGE = "body [n] [flags] [alive], bodies, stop, show, hide, kayak, pose x y z pitch roll heading, drop, prompt [n], at [n], label <name|0xhex>, labels, text <name|0xhex>, unprompt"
 
 Commands.register {
     name = "kl",
@@ -405,12 +403,15 @@ Commands.register {
         Thread.spawn(function()
             local ok, err = pcall(function()
                 local w = args.what
-                if w == "bag" then bagOne(args.a, args.b)
-                elseif w == "bags" then bagSweep()
+                if w == "body" then
+                    local rest = {}
+                    for x in (args.b or ""):gmatch("%S+") do rest[#rest + 1] = x end
+                    bodyOne(args.a, rest[1], rest[2])
+                elseif w == "bodies" then bodySweep()
                 elseif w == "stop" then stopAsked = true; labelCycle = labelCycle + 1; say("stopping")
                 elseif w == "hide" or w == "show" then
-                    if bag then ENTITY.SetEntityVisible(bag, w == "show", false) end
-                    say("bag " .. (w == "show" and "shown" or "hidden"))
+                    if body then ENTITY.SetEntityVisible(body, w == "show", false) end
+                    say("ped " .. (w == "show" and "shown" or "hidden"))
                 elseif w == "kayak" then kayakOn()
                 elseif w == "pose" then setPose((args.a or "") .. " " .. (args.b or ""))
                 elseif w == "drop" then dropAll()
