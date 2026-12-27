@@ -11,6 +11,7 @@
 --        /kl bodies          every config with each flags value; lists the ones
 --                            that took
 --        /kl show, /kl hide  the ped in sight (it starts hidden), and not
+--        /kl watch           log each change in the carry and the inputs pressed
 --        /kl kayak           fix the nearest kayak on the shoulder as well
 --        /kl pose x y z pitch roll heading   move it (metres, degrees)
 --        /kl drop            let go of all of it
@@ -441,6 +442,41 @@ end
 
 local FLAGS = { 0, 16, 512, 1024 }
 
+-- `/kl watch`: logs every change in the carry, and which inputs were pressed,
+-- to see what the game's own Drop and Throw do.
+local INPUTS = {
+    "INPUT_ENTER", "INPUT_CONTEXT", "INPUT_CONTEXT_SECONDARY", "INPUT_ATTACK", "INPUT_AIM",
+    "INPUT_JUMP", "INPUT_RELOAD", "INPUT_COVER", "INPUT_DETONATE", "INPUT_MELEE_ATTACK_LIGHT",
+    "INPUT_MELEE_ATTACK_HEAVY", "INPUT_THROW_GRENADE", "INPUT_SPRINT", "INPUT_DUCK", "INPUT_PICKUP",
+    "INPUT_DROP", "INPUT_THROW", "INPUT_INTERACT", "INPUT_INTERACTION_MENU", "INPUT_SELECT_WEAPON",
+}
+local watching = 0
+
+local function watchCarry()
+    watching = watching + 1
+    local mine = watching
+    say("watching the carry; press the game's Drop or Throw (/kl stop to stop)")
+    local last
+    while watching == mine do
+        local took, first = carrying()
+        local _, state = call("ENTITY", "GetCarriableEntityState", body or 0)
+        local _, on = call("ENTITY", "IsEntityAttachedToEntity", body or 0, me())
+        local line = ("carrying=%s first=%s ped state=%s ped on me=%s ped exists=%s"):format(tostring(took),
+            tostring(first), state and hex(state) or "nil", tostring(on), tostring(body ~= nil and ENTITY.DoesEntityExist(body)))
+        if line ~= last then
+            say(line)
+            last = line
+        end
+        for _, name in ipairs(INPUTS) do
+            local ok, pressed = call("PAD", "IsControlJustPressed", 0, Hash.joaat(name))
+            if ok and pressed then
+                say("pressed " .. name)
+            end
+        end
+        Thread.sleep(0)
+    end
+end
+
 local function bodyOne(n, flags, alive)
     n, flags = tonumber(n) or 1, tonumber(flags) or 0
     local cfg = CONFIGS[n]
@@ -634,7 +670,7 @@ end
 
 -- Commands -------------------------------------------------------------------------
 
-local USAGE = "body [n] [flags] [alive], bodies, stop, show, hide, kayak, pose x y z pitch roll heading, drop, prompt [n], at [n], label <name|0xhex>, labels [verbs|down], text <name|0xhex>, unprompt"
+local USAGE = "body [n] [flags] [alive], bodies, watch, stop, show, hide, kayak, pose x y z pitch roll heading, drop, prompt [n], at [n], label <name|0xhex>, labels [verbs|down], text <name|0xhex>, unprompt"
 
 Commands.register {
     name = "kl",
@@ -653,7 +689,8 @@ Commands.register {
                     for x in (args.b or ""):gmatch("%S+") do rest[#rest + 1] = x end
                     bodyOne(args.a, rest[1], rest[2])
                 elseif w == "bodies" then bodySweep()
-                elseif w == "stop" then stopAsked = true; labelCycle = labelCycle + 1; say("stopping")
+                elseif w == "stop" then stopAsked = true; labelCycle = labelCycle + 1; watching = watching + 1; say("stopping")
+                elseif w == "watch" then watchCarry()
                 elseif w == "hide" or w == "show" then
                     if body then ENTITY.SetEntityVisible(body, w == "show", false) end
                     say("ped " .. (w == "show" and "shown" or "hidden"))
