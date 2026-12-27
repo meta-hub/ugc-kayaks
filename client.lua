@@ -417,7 +417,7 @@ local function keepOut()
 end
 
 -- The editor --------------------------------------------------------------------------------
--- editing = { car, model, part, slots, selected, undo, dirty, focused, parts }
+-- editing = { car, model, part, slots, selected, undo, dirty, parts, ghosts }
 
 local remembered = {}     -- model hex -> { part hex = true }, from "Remember parts"
 
@@ -495,7 +495,6 @@ local function panel()
     local e = editing
     send("editor", {
         open = true,
-        focused = e.focused,
         model = e.model,
         part = e.part,
         parts = e.parts,
@@ -702,9 +701,23 @@ function asks.remember()
     say("Parts remembered: fit the rack, then reopen the editor to see it marked new.")
 end
 
-function asks.look()
-    editing.focused = false
-    UI.focus(false)
+-- The camera (camera.lua): dragged on the page, zoomed with the wheel.
+local function pixels(n)
+    return math.max(-2000, math.min(2000, n))
+end
+
+function asks.turn(d)
+    local dx, dy = tonumber(d.dx), tonumber(d.dy)
+    if dx and dy then
+        RackCam.turn(pixels(dx), pixels(dy))
+    end
+end
+
+function asks.zoom(d)
+    local by = tonumber(d.by)
+    if by then
+        RackCam.zoom(by > 0 and 1 or by < 0 and -1 or 0)
+    end
 end
 
 local function clearGhosts()
@@ -724,6 +737,7 @@ local function close()
         return
     end
     editing = nil
+    RackCam.stop()
     clearGhosts()
     send("editor", { open = false })
     UI.focus(false)
@@ -763,11 +777,12 @@ local function open()
     end
     editing = {
         car = car, model = modelHex(ENTITY.GetEntityModel(car)), part = NONE,
-        slots = {}, selected = nil, undo = {}, dirty = false, focused = true, ghosts = {},
+        slots = {}, selected = nil, undo = {}, dirty = false, ghosts = {},
     }
     editing.parts = partList(editing)
     asks.pick({ part = NONE })
     hint(nil)
+    RackCam.start()
     panel()
     UI.focus(true)
 end
@@ -777,28 +792,12 @@ Commands.register {
     help = "Place where kayaks go on the car you stand by (needs kayaks.edit)",
     run = function()
         if editing then
-            editing.focused = true
-            UI.focus(true)
             asks.close({})
             if editing then
                 panel()
             end
         else
             open()
-        end
-    end,
-}
-
--- Tab, with the editor open and the game camera in hand: back to the panel.
-Commands.register {
-    name = "kayakrackfocus",
-    help = "Back to the kayak rack editor from the game camera",
-    key = "TAB",
-    run = function()
-        if editing and not editing.focused then
-            editing.focused = true
-            UI.focus(true)
-            panel()
         end
     end,
 }
@@ -840,12 +839,19 @@ local function makeGhost()
     end)
 end
 
-local function showGhosts()
+-- What the camera looks at: the selected slot, or the middle of the roof.
+local function camTarget(e, carPose)
+    local s = e.slots[e.selected or 0] or { offset = topOf(e.car), rotation = { 0, 0, 0 } }
+    return vec(compose(carPose, relOf(s)).pos)
+end
+
+local function showGhosts(dt)
     local e = editing
     if not ENTITY.DoesEntityExist(e.car) then
         close()
         return say("The car is gone.", true)
     end
+    RackCam.update(e.car, camTarget(e, poseOf(e.car)), dt)
     if #e.ghosts < #e.slots and not making then
         makeGhost()
     end
@@ -902,14 +908,18 @@ Net.toServer("kayaks:hello")
 
 -- Each frame ------------------------------------------------------------------------------
 
+local lastFrame
+
 local function tick(now, scanned)
+    local dt = lastFrame and math.min((now - lastFrame) / 1000, 0.1) or 0
+    lastFrame = now
     if carrying then
         carry()
     else
         keepOut()
     end
     if editing then
-        showGhosts()
+        showGhosts(dt)
     end
     if now - scanned >= SCAN_EVERY then
         action = choose()
@@ -938,6 +948,7 @@ Events.on("resource:stopping", function()
     if carrying and ENTITY.DoesEntityExist(carrying.handle) then
         ENTITY.DetachEntity(carrying.handle, true, true)
     end
+    RackCam.stop()
     clearGhosts()
     UI.close()
 end)

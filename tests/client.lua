@@ -140,6 +140,17 @@ local function boot(opts)
     env.Timer = { now = function() return w.clock end }
     env.Log = { info = function() end, warn = function() end, error = print, debug = function() end }
     env.Hash = { modelKey = modelKey, joaat = joaat }
+    w.cam = { made = 0 }
+    env.CAM = {
+        CreateCamera = function() w.cam.made = w.cam.made + 1; w.cam.alive = true; return 900 end,
+        SetCamFov = function() end,
+        SetCamNearClip = function() end,
+        SetCamCoord = function(_, at) w.cam.from = at end,
+        PointCamAtCoord = function(_, at) w.cam.at = at end,
+        SetCamActive = function() end,
+        RenderScriptCams = function(on) w.cam.rendering = on end,
+        DestroyCam = function() w.cam.alive = false end,
+    }
     env.UI = {
         open = function() w.opened = true end,
         focus = function(on) w.focus = on ~= false end,
@@ -150,7 +161,7 @@ local function boot(opts)
     env.Events = { on = function(name, fn) handlers[name] = fn end }
     env.Commands = { register = function(def) commands[def.name] = def end }
     env.KAYAKS_TEST = {}
-    for _, f in ipairs({ "config.lua", "loads.lua", "racks.lua", "client.lua" }) do
+    for _, f in ipairs({ "config.lua", "loads.lua", "racks.lua", "camera.lua", "client.lua" }) do
         assert(loadfile(dir .. "/" .. f, "t", env))()
     end
     table.remove(w.spawned, 1) -- the loop that runs every frame; tests tick by hand
@@ -406,6 +417,37 @@ do
     w.ask({ ask = "close", force = true })
     check(not w.api.state().editing and not w.focus, "closed: keyboard back to the game")
     check(#w.deleted >= 2 and w.cars[g1] == nil, "and the ghosts are gone")
+end
+
+do
+    -- The camera circles the car while the editor is open.
+    local w = boot()
+    w.add("rebel", { 0, 0, 0.5 }, 0, { 7, ROOF })
+    w.pedAt = { 3, 0, 1 }
+    w.layouts({}, true)
+    w.commands.kayakrack.run()
+    w.tick()
+    check(w.cam.alive and w.cam.rendering, "opening the editor shows its camera")
+    check(near(w.cam.at.z, 0.5 + 1.55) and near(w.cam.at.x, 0), "looking at the middle of the roof")
+    local function far() local f, a = w.cam.from, w.cam.at; return math.sqrt((f.x - a.x) ^ 2 + (f.y - a.y) ^ 2 + (f.z - a.z) ^ 2) end
+    check(near(far(), 5.0), "from the usual distance")
+    w.ask({ ask = "zoom", by = 1 })
+    for _ = 1, 5 do w.tick() end
+    check(near(far(), 5.5), "the wheel moves it out")
+    local before = w.cam.from
+    w.ask({ ask = "turn", dx = 200, dy = 0 })
+    for _ = 1, 5 do w.tick() end
+    check(not near(before.x, w.cam.from.x), "dragging turns it round the car")
+    w.ask({ ask = "turn", dx = 0, dy = 100000 })
+    for _ = 1, 5 do w.tick() end
+    check(w.cam.from.z > w.cam.at.z and w.cam.from.z < w.cam.at.z + far(), "but never past straight down")
+    w.ask({ ask = "pick", part = partHex(ROOF) })
+    w.ask({ ask = "add" })
+    w.ask({ ask = "nudge", key = "ArrowRight", shift = true })
+    for _ = 1, 5 do w.tick() end
+    check(near(w.cam.at.x, 0.5), "it follows the selected slot")
+    w.ask({ ask = "close", force = true })
+    check(not w.cam.alive and not w.cam.rendering, "closing gives the game its camera back")
 end
 
 do

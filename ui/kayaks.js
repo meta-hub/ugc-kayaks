@@ -31,7 +31,6 @@ function show() {
   const s = state && { ...state, parts: list(state.parts), slots: list(state.slots) }
   $("panel").hidden = !s || !s.open
   if (!s || !s.open) return
-  $("panel").classList.toggle("unfocused", !s.focused)
   $("model").textContent = s.model
   const sel = $("part")
   sel.replaceChildren(...s.parts.map(p => {
@@ -130,7 +129,6 @@ document.addEventListener("keydown", e => {
   if (!state || !state.open) return
   if (e.key === "Tab") {
     e.preventDefault()
-    ask("look")
     return
   }
   if (e.key === "Escape") {
@@ -147,3 +145,38 @@ document.addEventListener("keydown", e => {
     ask("nudge", { key, shift: e.shiftKey, ctrl: e.ctrlKey })
   }
 })
+
+// The camera: dragging on the screen (not the panel) turns it, sent at most
+// every TURN_MS; the wheel there zooms.
+const TURN_MS = 33
+let turning = null, turned = { dx: 0, dy: 0 }, turnTimer = 0
+const onScreen = target => target === document.body || target === document.documentElement
+
+function sendTurn() {
+  turnTimer = 0
+  if (turned.dx || turned.dy) ask("turn", turned)
+  turned = { dx: 0, dy: 0 }
+}
+
+addEventListener("pointerdown", e => {
+  if (!state || !state.open || e.button !== 0 || !onScreen(e.target)) return
+  turning = e.pointerId
+  document.body.setPointerCapture(e.pointerId)
+  document.body.classList.add("turning")
+})
+addEventListener("pointermove", e => {
+  if (e.pointerId !== turning) return
+  turned.dx += e.movementX
+  turned.dy += e.movementY
+  if (!turnTimer) turnTimer = setTimeout(sendTurn, TURN_MS)
+})
+for (const end of ["pointerup", "pointercancel"]) {
+  addEventListener(end, e => {
+    if (e.pointerId !== turning) return
+    turning = null
+    document.body.classList.remove("turning")
+  })
+}
+addEventListener("wheel", e => {
+  if (state && state.open && onScreen(e.target) && e.deltaY) ask("zoom", { by: Math.sign(e.deltaY) })
+}, { passive: true })

@@ -30,8 +30,9 @@ kayak:
 | Z, X | Roll | 5° / 45° / 0.5° |
 
 The panel also takes numbers, and has zero, flip (roll 180°), mirror (the same
-slot on the other side), duplicate and undo. **Tab** hands the keyboard and
-mouse back to the game camera to look around; **Tab** again comes back.
+slot on the other side), duplicate and undo. While the editor is open a camera
+circles the car and looks at the selected slot: drag on the screen to turn it,
+and use the wheel to zoom.
 **Save** sends the layout to the server, which keeps it and sends it to
 everyone. To find a new rack quickly, press **Remember parts**, fit the rack at
 a mod shop, and reopen the editor: the new part is marked.

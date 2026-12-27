@@ -47,7 +47,7 @@ kbd {
   background: rgba(10, 18, 26, 0.88);
   box-shadow: 0 6px 24px rgba(0, 0, 0, 0.45);
 }
-#panel.unfocused { opacity: 0.6; }
+body.turning { cursor: grabbing; }
 
 header { display: flex; align-items: baseline; gap: 8px; }
 h1 { margin: 0; font-size: 18px; }
