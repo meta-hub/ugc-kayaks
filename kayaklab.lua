@@ -81,6 +81,12 @@ local function hex(n)
     return ("0x%08X"):format(n & 0xFFFFFFFF)
 end
 
+-- A hash as the int parameters want it: -2^31 to 2^31 - 1.
+local function signed(n)
+    n = n & 0xFFFFFFFF
+    return n >= 0x80000000 and n - 0x100000000 or n
+end
+
 local function me()
     return PLAYER.PlayerPedId()
 end
@@ -307,7 +313,7 @@ local function setLabel(v)
         return say("no prompt (/kl prompt)")
     end
     local key, name = keyOf(v)
-    local ok, err = call("PLAYER", "SetInteractionActionLabel", prompt.id, key)
+    local ok, err = call("PLAYER", "SetInteractionActionLabel", prompt.id, signed(key))
     prompt.label = name
     say(("label %s (%s): %s"):format(name, hex(key), ok and "set" or tostring(err)))
 end
@@ -317,7 +323,7 @@ local function setText(v)
         return say("no prompt (/kl prompt)")
     end
     local key, name = keyOf(v)
-    local ok, text = call("_UNNAMED", "N_0x2383CE86E9D52467", 0, key, 0)
+    local ok, text = call("_UNNAMED", "N_0x2383CE86E9D52467", 0, signed(key), 0)
     say(("text object for %s: %s %s"):format(name, tostring(ok), tostring(text)))
     if ok then
         local done, err = call("PLAYER", "SetInteractionActionText", prompt.id, text)
@@ -360,9 +366,9 @@ local function promptOn(n, atPosition)
     local zero = { x = 0, y = 0, z = 0 }
     local ok, id
     if atPosition then
-        ok, id = call("PLAYER", "N_0x80354D9FD1E3C19F", kind, ENTITY.GetEntityCoords(k, true), 0, zero, true, false, 0, false)
+        ok, id = call("PLAYER", "N_0x80354D9FD1E3C19F", signed(kind), ENTITY.GetEntityCoords(k, true), 0, zero, true, false, 0, false)
     else
-        ok, id = call("PLAYER", "N_0x80354D9FD1E3C19F", kind, zero, k, zero, true, false, 0, false)
+        ok, id = call("PLAYER", "N_0x80354D9FD1E3C19F", signed(kind), zero, k, zero, true, false, 0, false)
     end
     say(("register type %d %s %s: %s %s"):format(n, hex(kind), atPosition and "at the kayak" or "on the kayak", tostring(ok), tostring(id)))
     if not ok or not math.tointeger(id) or id == 0 then
