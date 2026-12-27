@@ -1,6 +1,6 @@
 -- Roof and truck bed options from the mod shop catalogue (written from NotHGM's
 -- gta6-hash-database, MIT License, Copyright (c) 2026 NotHGM:
--- LICENSE-gta6-hash-database), for the N292 probe. { group, name, label }; a
+-- LICENSE-gta6-hash-database), for the /kayakrack editor. { group, name, label }; a
 -- model row's part is <model>_<name>.
 RACKS = {
     shared = {

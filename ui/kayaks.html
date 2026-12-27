@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Kayaks</title>
+<link rel="stylesheet" href="kayaks.css">
+</head>
+<body>
+<div id="hint" hidden><kbd id="hint-key">E</kbd><span id="hint-text"></span></div>
+
+<aside id="panel" hidden>
+  <header>
+    <h1>Kayak rack</h1>
+    <span id="model" class="dim"></span>
+    <button id="close" title="Close (Esc)">✕</button>
+  </header>
+
+  <section>
+    <h2>Rack</h2>
+    <div class="row">
+      <select id="part"></select>
+    </div>
+    <div class="row">
+      <button id="remember" title="Note the car's parts now; fit a rack at a mod shop, reopen, and it is marked new">Remember parts</button>
+      <span id="saved" class="dim"></span>
+    </div>
+  </section>
+
+  <section>
+    <h2>Slots</h2>
+    <ol id="slots"></ol>
+    <div class="row wrap">
+      <button id="add">Add slot</button>
+      <button id="duplicate">Duplicate</button>
+      <button id="mirror" title="The same slot on the other side of the car">Mirror</button>
+      <button id="flip" title="Roll 180°">Flip</button>
+      <button id="remove">Delete slot</button>
+    </div>
+  </section>
+
+  <section id="edit">
+    <h2>Selected slot</h2>
+    <table>
+      <tr><th></th><th>Offset (m)</th><th>Rotation (°)</th></tr>
+      <tr><th>X · pitch</th><td><input data-field="offset" data-axis="1" type="number" step="0.01"></td><td><input data-field="rotation" data-axis="1" type="number" step="0.5"><button class="zero" data-axis="1" title="Zero">0</button></td></tr>
+      <tr><th>Y · roll</th><td><input data-field="offset" data-axis="2" type="number" step="0.01"></td><td><input data-field="rotation" data-axis="2" type="number" step="0.5"><button class="zero" data-axis="2" title="Zero">0</button></td></tr>
+      <tr><th>Z · heading</th><td><input data-field="offset" data-axis="3" type="number" step="0.01"></td><td><input data-field="rotation" data-axis="3" type="number" step="0.5"><button class="zero" data-axis="3" title="Zero">0</button></td></tr>
+    </table>
+    <p class="keys">
+      <kbd>←</kbd><kbd>→</kbd><kbd>↑</kbd><kbd>↓</kbd> move ·
+      <kbd>PgUp</kbd><kbd>PgDn</kbd> up, down ·
+      <kbd>Q</kbd><kbd>E</kbd> heading ·
+      <kbd>R</kbd><kbd>F</kbd> pitch ·
+      <kbd>Z</kbd><kbd>X</kbd> roll<br>
+      <span id="steps"></span>
+    </p>
+  </section>
+
+  <footer>
+    <button id="undo">Undo</button>
+    <button id="delete-layout" class="bad">Delete layout</button>
+    <button id="save" class="go">Save</button>
+  </footer>
+  <p id="focus-note" class="dim">Tab: game camera, Tab again: back here.</p>
+  <p id="said"></p>
+</aside>
+
+<div id="confirm" hidden>
+  <p id="confirm-text"></p>
+  <button id="confirm-yes" class="bad">Yes</button>
+  <button id="confirm-no">No</button>
+</div>
+
+<script src="kayaks.js"></script>
+</body>
+</html>

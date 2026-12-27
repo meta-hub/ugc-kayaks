@@ -1,0 +1,146 @@
+// The Kayaks page: the hint at the bottom of the screen, and the /kayakrack
+// editor's panel. Lua (client.lua) keeps the editor's state and does every
+// change: this only shows it and passes on what is pressed and clicked.
+
+const $ = id => document.getElementById(id)
+const ask = (name, data = {}) => ugc.send({ ...data, ask: name })
+
+let state = null
+let setup = { key: "E", move: [0.05, 0.5, 0.01], turn: [5, 45, 0.5] }
+let confirming = null
+
+const NUDGE_KEYS = new Set([
+  "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "PageUp", "PageDown",
+  "q", "e", "r", "f", "z", "x",
+])
+
+function fmt(n, digits) {
+  return Number(n).toFixed(digits)
+}
+
+function partLabel(p) {
+  const name = p.name || `Part ${p.part}`
+  const group = p.group === "roof" ? "Roof: " : p.group === "truckbed" ? "Bed: " : ""
+  return `${p.layout ? "● " : ""}${p.new ? "NEW " : ""}${group}${name}`
+}
+
+function show() {
+  const s = state
+  $("panel").hidden = !s || !s.open
+  if (!s || !s.open) return
+  $("panel").classList.toggle("unfocused", !s.focused)
+  $("model").textContent = s.model
+  const sel = $("part")
+  sel.replaceChildren(...s.parts.map(p => {
+    const o = document.createElement("option")
+    o.value = p.part
+    o.textContent = partLabel(p)
+    return o
+  }))
+  sel.value = s.part
+  $("saved").textContent = s.saved ? (s.dirty ? "saved layout, changed" : "saved layout") : (s.dirty ? "not saved" : "no layout yet")
+  $("slots").replaceChildren(...s.slots.map((slot, i) => {
+    const li = document.createElement("li")
+    const [x, y, z] = slot.offset
+    const [p, r, h] = slot.rotation
+    li.textContent = `${fmt(x, 2)}, ${fmt(y, 2)}, ${fmt(z, 2)} m · ${fmt(p, 1)}°, ${fmt(r, 1)}°, ${fmt(h, 1)}°`
+    li.classList.toggle("selected", i + 1 === s.selected)
+    li.onclick = () => ask("select", { index: i + 1 })
+    return li
+  }))
+  const slot = s.selected ? s.slots[s.selected - 1] : null
+  $("edit").hidden = !slot
+  for (const input of document.querySelectorAll("#edit input")) {
+    if (!slot || document.activeElement === input) continue
+    const v = slot[input.dataset.field][Number(input.dataset.axis) - 1]
+    input.value = input.dataset.field === "offset" ? fmt(v, 3) : fmt(v, 2)
+  }
+  for (const id of ["duplicate", "mirror", "flip", "remove"]) $(id).disabled = !slot
+  $("undo").disabled = !s.canUndo
+  $("delete-layout").disabled = !s.saved
+  $("steps").textContent =
+    `Steps: ${setup.move[0] * 100} cm, ${setup.turn[0]}° · Shift ${setup.move[1] * 100} cm, ${setup.turn[1]}° · Ctrl ${setup.move[2] * 100} cm, ${setup.turn[2]}°`
+}
+
+ugc.onMessage(data => {
+  switch (data.type) {
+    case "setup":
+      setup = data
+      break
+    case "hint":
+      $("hint").hidden = !data.text
+      if (data.text) {
+        $("hint-key").textContent = setup.key
+        $("hint-text").textContent = data.text
+      }
+      break
+    case "editor":
+      state = data.open ? data : null
+      if (!data.open) $("confirm").hidden = true
+      show()
+      break
+    case "confirm":
+      confirming = data
+      $("confirm-text").textContent = data.text
+      $("confirm").hidden = false
+      break
+    case "said":
+      $("said").textContent = data.text
+      $("said").classList.toggle("bad", !!data.bad)
+      break
+  }
+})
+
+$("part").onchange = e => ask("pick", { part: e.target.value })
+$("remember").onclick = () => ask("remember")
+$("add").onclick = () => ask("add")
+$("duplicate").onclick = () => ask("duplicate")
+$("mirror").onclick = () => ask("mirror")
+$("flip").onclick = () => ask("flip")
+$("remove").onclick = () => ask("remove")
+$("undo").onclick = () => ask("undo")
+$("save").onclick = () => ask("save")
+$("delete-layout").onclick = () => ask("deleteLayout")
+$("close").onclick = () => ask("close")
+for (const b of document.querySelectorAll("button.zero")) {
+  b.onclick = () => ask("zero", { axis: Number(b.dataset.axis) })
+}
+for (const input of document.querySelectorAll("#edit input")) {
+  input.onchange = () => ask("set", { field: input.dataset.field, axis: Number(input.dataset.axis), value: Number(input.value) })
+  input.onkeydown = e => {
+    if (e.key === "Enter") input.blur()
+  }
+}
+
+$("confirm-yes").onclick = () => {
+  $("confirm").hidden = true
+  if (confirming) ask(confirming.ask, { part: confirming.part, force: true })
+  confirming = null
+}
+$("confirm-no").onclick = () => {
+  $("confirm").hidden = true
+  if (confirming && confirming.ask === "pick") show()
+  confirming = null
+}
+
+document.addEventListener("keydown", e => {
+  if (!state || !state.open) return
+  if (e.key === "Tab") {
+    e.preventDefault()
+    ask("look")
+    return
+  }
+  if (e.key === "Escape") {
+    e.preventDefault()
+    if (!$("confirm").hidden) $("confirm-no").click()
+    else ask("close")
+    return
+  }
+  // Typing a number is typing, not nudging.
+  if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return
+  const key = e.key.length === 1 ? e.key.toLowerCase() : e.key
+  if (NUDGE_KEYS.has(key)) {
+    e.preventDefault()
+    ask("nudge", { key, shift: e.shiftKey, ctrl: e.ctrlKey })
+  }
+})

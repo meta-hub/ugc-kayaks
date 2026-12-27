@@ -1,6 +1,11 @@
 [resource]
-description = "Kayaks: carry a kayak and strap it on a car's rack. Being built (gta6-ugc-mp N295); for now it holds only the names of the mod shop's roof and bed options."
-version = "0.0.1"
+description = "Kayaks: carry a kayak on your shoulder (E) and strap it on a car's rack, where staff placed slots with the /kayakrack editor (needs kayaks.edit). Anyone may take a kayak off a car nobody drives. Needs a gta6-ugc-mp client and server with held vehicles (protocol 28)."
+version = "0.1.0"
 
 [scripts]
-client = ["racks.lua"] # racks.lua sets RACKS
+shared = ["config.lua", "loads.lua"]
+server = ["server.lua"]
+client = ["racks.lua", "client.lua"] # racks.lua sets RACKS
+
+[files]
+ui = ["ui/kayaks.html", "ui/kayaks.css", "ui/kayaks.js"]
