@@ -147,11 +147,11 @@ local function diff()
         #removed, table.concat(removed, " ")))
 end
 
--- `/kl racks`: every rack the mod shop's catalogue (MODS, from
--- @modshop/catalogue.lua) knows for this car, and whether it is on the car
+-- `/kl racks`: every rack the mod shop's catalogue knows for this car (RACKS,
+-- copied from it into racks.lua), and whether it is on the car
 -- now, by either of its numbers (the part's name or its shop item's).
 local modelName = {}
-for name in pairs(MODS.models) do
+for name in pairs(RACKS.models) do
     modelName[Hash.modelKey(name)] = name
 end
 
@@ -192,10 +192,10 @@ local function racks()
             rows[#rows + 1] = ("%s %s \"%s\" %s slot=%s"):format(mark, full, label, cat, slotOf(b))
         end
     end
-    for _, row in ipairs(name and MODS.models[name] or {}) do
+    for _, row in ipairs(name and RACKS.models[name] or {}) do
         consider(row[1], name .. "_" .. row[2], row[3])
     end
-    for _, row in ipairs(MODS.shared) do
+    for _, row in ipairs(RACKS.shared) do
         consider(row[1], row[2], row[3])
     end
     local count = 0
