@@ -11,6 +11,15 @@
 GamePrompt = { works = true }
 
 local INTERACTION = 0x86466347
+
+-- TEMPORARY: the interaction types the scripts register, to find one on E
+-- rather than F (F is also getting in a car). `/kayakprompttype <n>` switches;
+-- remove with the command once a type is chosen.
+local TYPES = {
+    0x86466347, 0x881F0204, 0x0A69B3A2, 0x7E8AC807, 0xFA7CD27F, 0x7576AE41,
+    0x5B38252B, 0x9CE3CBAE, 0x7C4E820A, 0x6890ED70, 0x3D324994, 0x32D123B6,
+    0x219D0EAD, 0xDB6DBC28,
+}
 local ZERO = { x = 0, y = 0, z = 0 }
 
 -- Labels the game has: "Pick up", stow (load), detach (take off).
@@ -83,6 +92,22 @@ end
 function GamePrompt.clear()
     GamePrompt.show(nil)
 end
+
+Commands.register {
+    name = "kayakprompttype",
+    help = "TEMPORARY: use interaction type n (1-14) for the kayak prompts, to see its key",
+    params = { { name = "n", type = "number" } },
+    run = function(_, args)
+        local kind = TYPES[math.tointeger(args.n) or 0]
+        if not kind then
+            return Log.info(("kayaks: a type from 1 to %d"):format(#TYPES))
+        end
+        INTERACTION = kind
+        GamePrompt.works = true
+        GamePrompt.clear()
+        Log.info(("kayaks: prompt type %d (0x%08X); walk up to a kayak"):format(args.n, kind))
+    end,
+}
 
 -- The carry pose -------------------------------------------------------------------------
 -- A kayak isn't carriable, but a limp ped is: the player carries an unseen one
