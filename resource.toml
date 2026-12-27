@@ -5,7 +5,7 @@ version = "0.1.0"
 [scripts]
 shared = ["config.lua", "loads.lua"]
 server = ["server.lua"]
-client = ["racks.lua", "camera.lua", "client.lua"] # racks.lua sets RACKS, camera.lua RackCam
+client = ["racks.lua", "camera.lua", "client.lua", "kayaklab.lua"] # racks.lua sets RACKS, camera.lua RackCam; kayaklab.lua is the N306 probe
 
 [files]
 ui = ["ui/kayaks.html", "ui/kayaks.css", "ui/kayaks.js"]

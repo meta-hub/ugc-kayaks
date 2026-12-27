@@ -365,6 +365,9 @@ end
 
 -- E: whatever `choose` said.
 local function act()
+    if KAYAKLAB_QUIET then -- the N306 probe's prompt test has E
+        return
+    end
     local a = choose()
     if not a then
         return

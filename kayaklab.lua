@@ -1,0 +1,436 @@
+-- kayaklab: the N306 probe for the kayaks mod (gta6-ugc-mp
+-- docs/CARRY-AND-ROOF-LOADS.md). Two questions:
+--
+--   1. Can the player hold a shoulder-carry pose while carrying a kayak? The
+--      kayak isn't carriable (N292), but the player's duffle bag is. Carry a
+--      hidden bag through the game's carry system for its pose, and fix the
+--      kayak on the shoulder as the mod does.
+--        /kl bag [n] [slot]  carry the bag with config n (default 1) on a slot
+--                            (back, none, left, right; default back)
+--        /kl bags            every config on each slot; lists the ones that took
+--        /kl hide, /kl show  the bag out of sight, and back
+--        /kl kayak           fix the nearest kayak on the shoulder as well
+--        /kl pose x y z pitch roll heading   move it (metres, degrees)
+--        /kl drop            let go of all of it
+--
+--   2. Can the mod use the game's own prompt instead of its hint? The game's
+--      scripts register an interaction, label it, and are told when it is
+--      used.
+--        /kl prompt [n]      an interaction of type n (default 1) on the
+--                            nearest kayak; watch for the prompt and press E
+--        /kl at [n]          the same, at the kayak's position instead
+--        /kl label <name|0xhex>   label it (a key such as pickup_generic)
+--        /kl labels          every label in the list, 3 s each, named in the hint
+--        /kl text <name|0xhex>    the label as a text object instead
+--        /kl unprompt        remove it
+--
+-- Everything prints to the F8 console and ugc.log. Removed when N306 closes.
+
+local ORDER = 2
+local KAYAK = Hash.modelKey("kayak")
+local BAG = Hash.modelKey("prop_am_con_bag_player_duffle_01a")
+local CONTEXT = Hash.joaat("INPUT_CONTEXT")
+
+-- Carry configs as the game's scripts pass them, most used first; the first
+-- three carry bags on the back (counted over the decompiled scripts).
+local CONFIGS = {
+    0xF381087C, 0x55AC3519, 0xE6EA53BE, 0xDB25C84A, 0xD1AC017E, 0x16DA5CD7,
+    0xE963CBE4, 0x33DB46AD, 0x1747DD87, 0x89406FF3, 0xF2ED335C, 0xE6E49FBA,
+    0xD890FB06, 0xC5D339AD, 0xE779AF15, 0xAFAA5AB2, 0x8113545A, 0x54715E90,
+    0x52117C45, 0x909A8706, 0x6F63975C, 0x5EFDA085, 0x53828928, 0x5076F3A9,
+    0xEE8AE96C, 0xE00EACFB, 0xBF5E08D6, 0x512CE4D6, 0x47922F4F, 0x15205D74,
+    0x0D7A58C5, 0x0D46CA60, 0x71E83B08, 0x67AA7B97, 0x60BA42B8, 0x483DEA36,
+    0x4669B7E2, 0x37698242, 0x2EF69454, 0x22EED095, 0x225F2949, 0x002919DE,
+    0xFF2E53F5, 0xE1D98B2A, 0xD3BAB669, 0xB4871638, 0xA94AD656, 0x8129CF93,
+    0x780AC65C, 0x7470C15A, 0x60639523, 0x5C9B0542, 0x464DEB28, 0x45D1A996,
+    0x45193DDF, 0x3D615B0D, 0x3211997A,
+}
+
+local SLOTS = {
+    back = Hash.joaat("human_duffle_back"),
+    none = 0,
+    left = Hash.joaat("human_left_hand"),
+    right = Hash.joaat("human_right_hand"),
+}
+
+-- Interaction types the scripts register, most used first. The first is used
+-- at a position; the next three on an entity (the player).
+local TYPES = {
+    0x86466347, 0x881F0204, 0x0A69B3A2, 0x7E8AC807, 0xFA7CD27F, 0x7576AE41,
+    0x5B38252B, 0x9CE3CBAE, 0x7C4E820A, 0x6890ED70, 0x3D324994, 0x32D123B6,
+    0x219D0EAD, 0xDB6DBC28,
+}
+
+-- Labels: keys the scripts name, guesses, then the hashes they use most.
+local LABELS = {
+    "pickup_generic", "bag", "interact_generic", "prompt_inspect", "prompt_leave",
+    "pickup", "pick_up", "put_down", "drop", "carry", "load", "unload", "place", "take", "stow",
+    0x5BFB936A, 0x4F418EFB, 0x914B67CF, 0xBC6589EF, 0x303CA3B7, 0x18693903, 0x2A3A2899,
+    0xD034F061, 0x612277D7, 0x44C423F6, 0x0FAE971E, 0x8BC2DC0B, 0x0521BD15, 0x792839F3,
+    0xCDADD183, 0xC9145053, 0xA4926B62, 0x395900D7, 0xF4A6EE0A, 0xB4E83545, 0x9EA6F88D,
+    0x237B9D9D, 0x22509B7E, 0xCFF9BEB2, 0x993633F8, 0x90C0D083, 0x382EFCF6, 0xE14D8492,
+    0xC1A69AC3, 0x81BF6893, 0x68D4218E, 0x1D95ED45, 0xFD506A00, 0xE5A82A19, 0xDECF669F,
+    0xDA4E56C6, 0xAB88AC30, 0xA106B2F6, 0xA07C421E, 0x6F0E0F44, 0x6D0216F3, 0x66F4D998,
+    0x42D64FC9, 0x4028330A, 0xF237C571, 0xEC3E83D3, 0xC2E337A8, 0xC096BF17, 0x97F3D0C1,
+}
+
+local function say(text)
+    Log.info("kl: " .. text)
+end
+
+-- The probe's line in the mod's hint, so it can be read without the console.
+local function show(text)
+    pcall(UI.send, { type = "hint", text = text })
+end
+
+local function hex(n)
+    return ("0x%08X"):format(n & 0xFFFFFFFF)
+end
+
+local function me()
+    return PLAYER.PlayerPedId()
+end
+
+-- A native by namespace and name; nil, and a line in the log, if there is none.
+local function native(ns, name)
+    local t = rawget(_G, ns)
+    local f = t and t[name]
+    if not f then
+        say(("no native %s.%s here"):format(ns, name))
+    end
+    return f
+end
+
+local function call(ns, name, ...)
+    local f = native(ns, name)
+    if not f then
+        return false, "missing"
+    end
+    return pcall(f, ...)
+end
+
+local function keyOf(v)
+    if type(v) == "number" then
+        return v & 0xFFFFFFFF, hex(v)
+    end
+    local n = tostring(v)
+    if n:match("^0x%x+$") then
+        local h = tonumber(n:sub(3), 16)
+        return h, hex(h)
+    end
+    return Hash.joaat(n) & 0xFFFFFFFF, n
+end
+
+local function nearestKayak(reach)
+    local here = ENTITY.GetEntityCoords(me(), true)
+    local best, bestD
+    for _, e in ipairs(Vehicles.nearby()) do
+        if ENTITY.DoesEntityExist(e) and ENTITY.GetEntityModel(e) == KAYAK then
+            local at = ENTITY.GetEntityCoords(e, true)
+            local d = math.sqrt((at.x - here.x) ^ 2 + (at.y - here.y) ^ 2 + (at.z - here.z) ^ 2)
+            if d <= reach and (not bestD or d < bestD) then
+                best, bestD = e, d
+            end
+        end
+    end
+    return best
+end
+
+-- 1. The carry pose ---------------------------------------------------------------
+
+local bag      -- the duffle bag, while there is one
+local kayak    -- the kayak on the shoulder, while there is one
+local stopAsked, sweeping = false, false
+local pose = {}
+for i, k in ipairs({ "x", "y", "z" }) do pose[k] = LOADS.kayak.carry.offset[i] end
+for i, k in ipairs({ "pitch", "roll", "heading" }) do pose[k] = LOADS.kayak.carry.rotation[i] end
+
+local function makeBag()
+    if bag and ENTITY.DoesEntityExist(bag) then
+        return bag
+    end
+    local at = ENTITY.GetOffsetFromEntityInWorldCoords(me(), { x = 0, y = 0.8, z = 0 })
+    local ok, b = pcall(Vehicles.spawn, BAG, at, 0)
+    if not ok or not b or b == 0 then
+        say("the duffle bag couldn't be made: " .. tostring(b))
+        return nil
+    end
+    bag = b
+    say(("bag made: %s carriable=%s"):format(tostring(b), tostring(select(2, call("TASK", "GetIsCarriableEntity", b)))))
+    return bag
+end
+
+local function carrying()
+    local ped = me()
+    local _, some = call("PED", "IsPedCarryingSomething", ped, 0)
+    local _, first = call("PED", "GetFirstEntityPedIsCarrying", ped)
+    return some == true or (bag ~= nil and first == bag), first
+end
+
+local function letGoOfBag()
+    if bag and ENTITY.DoesEntityExist(bag) then
+        call("PED", "DetachCarriableEntity", bag, false, false)
+        if ENTITY.IsEntityAttached(bag) then
+            ENTITY.DetachEntity(bag, true, true)
+        end
+    end
+end
+
+-- The scripts' recipe: request the config, wait for it, then the task.
+local function carryBag(cfg, slot, wait)
+    local b = makeBag()
+    if not b then
+        return false
+    end
+    local ped = me()
+    letGoOfBag()
+    TASK.ClearPedTasks(ped, false, false)
+    call("TASK", "RequestCarriableConfig", cfg, ped)
+    local waited = 0
+    while not select(2, call("TASK", "HasRequestedCarriableConfigLoaded", cfg, ped)) and waited < 1000 do
+        Thread.sleep(100)
+        waited = waited + 100
+    end
+    call("TASK", "TaskCarriable", b, cfg, ped, slot, 0)
+    Thread.sleep(wait)
+    local took, first = carrying()
+    return took, waited < 1000, first
+end
+
+local function bagOne(n, slotName)
+    n = tonumber(n) or 1
+    slotName = slotName or "back"
+    local cfg, slot = CONFIGS[n], SLOTS[slotName]
+    if not cfg or not slot then
+        return say(("config 1-%d, slot back|none|left|right"):format(#CONFIGS))
+    end
+    local took, loaded, first = carryBag(cfg, slot, 1500)
+    say(("bag config %d %s slot %s: loaded=%s took=%s carrying=%s attached to=%s (me=%s)"):format(n, hex(cfg), slotName,
+        tostring(loaded), tostring(took), tostring(first), tostring(bag and ENTITY.GetEntityAttachedTo(bag)), tostring(me())))
+    show(("bag %d %s: %s"):format(n, slotName, took and "carried" or "not carried"))
+end
+
+local function bagSweep()
+    if sweeping then
+        return say("already sweeping (/kl stop)")
+    end
+    sweeping, stopAsked = true, false
+    local hits, n = {}, 0
+    local total = #CONFIGS * 4
+    say(("sweeping %d tries (configs x back, none, left, right), about 4 min; stand still, /kl stop to stop"):format(total))
+    for _, slotName in ipairs({ "back", "none", "left", "right" }) do
+        for i, cfg in ipairs(CONFIGS) do
+            if stopAsked then break end
+            local took = carryBag(cfg, SLOTS[slotName], 700)
+            n = n + 1
+            if took then
+                hits[#hits + 1] = ("%d %s"):format(i, slotName)
+                say(("TOOK IT: /kl bag %d %s"):format(i, slotName))
+            end
+            if n % 20 == 0 then
+                show(("bags: %d/%d, %d took"):format(n, total, #hits))
+            end
+        end
+    end
+    letGoOfBag()
+    TASK.ClearPedTasks(me(), false, false)
+    sweeping = false
+    say(("bag sweep done: %d tried, %d took%s"):format(n, #hits, #hits > 0 and (": " .. table.concat(hits, "; ")) or ""))
+    show(("bags done: %d took"):format(#hits))
+end
+
+local function fixKayak()
+    if not kayak then return end
+    ENTITY.AttachEntityToEntity(kayak, me(), 0, { x = pose.x, y = pose.y, z = pose.z },
+        { x = math.rad(pose.pitch), y = math.rad(pose.roll), z = math.rad(pose.heading) },
+        false, false, false, false, ORDER)
+end
+
+local function kayakOn()
+    kayak = nearestKayak(4)
+    if not kayak then
+        return say("no kayak within 4 m (/car kayak)")
+    end
+    fixKayak()
+    ENTITY.SetEntityNoCollisionEntity(kayak, me(), true)
+    say(("kayak on the shoulder at %.2f %.2f %.2f, %g %g %g"):format(pose.x, pose.y, pose.z, pose.pitch, pose.roll, pose.heading))
+end
+
+local function setPose(text)
+    local v = {}
+    for n in text:gmatch("%S+") do v[#v + 1] = tonumber(n) end
+    if #v ~= 6 then
+        return say("pose x y z pitch roll heading")
+    end
+    pose = { x = v[1], y = v[2], z = v[3], pitch = v[4], roll = v[5], heading = v[6] }
+    fixKayak()
+    say(("pose: /kl pose %g %g %g %g %g %g"):format(v[1], v[2], v[3], v[4], v[5], v[6]))
+end
+
+local function dropAll()
+    if kayak and ENTITY.DoesEntityExist(kayak) then
+        ENTITY.DetachEntity(kayak, true, true)
+    end
+    kayak = nil
+    letGoOfBag()
+    TASK.ClearPedTasks(me(), false, false)
+    if bag and ENTITY.DoesEntityExist(bag) then
+        for _ = 1, 20 do
+            ENTITY.SetEntityAsMissionEntity(bag, true, true)
+            if ENTITY.DeleteEntity(bag) == 0 then break end
+        end
+    end
+    bag = nil
+    say("dropped")
+end
+
+-- 2. The game's prompt ---------------------------------------------------------------
+
+local prompt   -- { id, kind, label }
+local labelCycle = 0
+
+local function unprompt()
+    labelCycle = labelCycle + 1
+    if prompt then
+        call("PLAYER", "N_0x00F6E2618E1D85F7", prompt.id)
+        say("prompt removed")
+    end
+    prompt = nil
+    KAYAKLAB_QUIET = nil
+end
+
+local function setLabel(v)
+    if not prompt then
+        return say("no prompt (/kl prompt)")
+    end
+    local key, name = keyOf(v)
+    local ok, err = call("PLAYER", "SetInteractionActionLabel", prompt.id, key)
+    prompt.label = name
+    say(("label %s (%s): %s"):format(name, hex(key), ok and "set" or tostring(err)))
+end
+
+local function setText(v)
+    if not prompt then
+        return say("no prompt (/kl prompt)")
+    end
+    local key, name = keyOf(v)
+    local ok, text = call("_UNNAMED", "N_0x2383CE86E9D52467", 0, key, 0)
+    say(("text object for %s: %s %s"):format(name, tostring(ok), tostring(text)))
+    if ok then
+        local done, err = call("PLAYER", "SetInteractionActionText", prompt.id, text)
+        say("text set: " .. (done and "yes" or tostring(err)))
+    end
+end
+
+-- Watches the prompt each frame and logs each change.
+local function watch(p)
+    Thread.spawn(function()
+        local last = {}
+        while prompt == p do
+            local _, done = call("_UNNAMED", "IsInteractionActionFlagBit20Set", p.id)
+            local _, state1 = call("PLAYER", "IsInteractionActionInState1", p.id)
+            local _, pressed = call("PAD", "IsControlJustPressed", 0, CONTEXT)
+            local now = { done = done, state1 = state1 }
+            if now.done ~= last.done or now.state1 ~= last.state1 then
+                say(("prompt %d: completed=%s state1=%s"):format(p.id, tostring(done), tostring(state1)))
+                last = now
+            end
+            if pressed then
+                say(("E pressed; prompt completed=%s"):format(tostring(done)))
+            end
+            Thread.sleep(0)
+        end
+    end)
+end
+
+local function promptOn(n, atPosition)
+    unprompt()
+    n = tonumber(n) or 1
+    local kind = TYPES[n]
+    if not kind then
+        return say(("type 1-%d"):format(#TYPES))
+    end
+    local k = nearestKayak(6)
+    if not k then
+        return say("no kayak within 6 m (/car kayak)")
+    end
+    local zero = { x = 0, y = 0, z = 0 }
+    local ok, id
+    if atPosition then
+        ok, id = call("PLAYER", "N_0x80354D9FD1E3C19F", kind, ENTITY.GetEntityCoords(k, true), 0, zero, true, false, 0, false)
+    else
+        ok, id = call("PLAYER", "N_0x80354D9FD1E3C19F", kind, zero, k, zero, true, false, 0, false)
+    end
+    say(("register type %d %s %s: %s %s"):format(n, hex(kind), atPosition and "at the kayak" or "on the kayak", tostring(ok), tostring(id)))
+    if not ok or not math.tointeger(id) or id == 0 then
+        return
+    end
+    prompt = { id = id, kind = kind }
+    KAYAKLAB_QUIET = true -- the mod's own E stands aside until /kl unprompt
+    local granted = call("PLAYER", "ClearInteractionActionFlagBit1", id)
+    say("granted: " .. tostring(granted))
+    setLabel("pickup_generic")
+    watch(prompt)
+end
+
+local function cycleLabels()
+    if not prompt then
+        return say("no prompt (/kl prompt)")
+    end
+    labelCycle = labelCycle + 1
+    local mine = labelCycle
+    for i, v in ipairs(LABELS) do
+        if labelCycle ~= mine or not prompt then return end
+        setLabel(v)
+        local _, name = keyOf(v)
+        show(("label %d/%d: %s"):format(i, #LABELS, name))
+        Thread.sleep(3000)
+    end
+    say("labels done")
+end
+
+-- Commands -------------------------------------------------------------------------
+
+local USAGE = "bag [n] [slot], bags, stop, hide, show, kayak, pose x y z pitch roll heading, drop, prompt [n], at [n], label <name|0xhex>, labels, text <name|0xhex>, unprompt"
+
+Commands.register {
+    name = "kl",
+    help = "Kayak probe (N306): " .. USAGE,
+    params = {
+        { name = "what", type = "string" },
+        { name = "a", type = "string", optional = true },
+        { name = "b", type = "rest", optional = true },
+    },
+    run = function(_, args)
+        Thread.spawn(function()
+            local ok, err = pcall(function()
+                local w = args.what
+                if w == "bag" then bagOne(args.a, args.b)
+                elseif w == "bags" then bagSweep()
+                elseif w == "stop" then stopAsked = true; labelCycle = labelCycle + 1; say("stopping")
+                elseif w == "hide" or w == "show" then
+                    if bag then ENTITY.SetEntityVisible(bag, w == "show", false) end
+                    say("bag " .. (w == "show" and "shown" or "hidden"))
+                elseif w == "kayak" then kayakOn()
+                elseif w == "pose" then setPose((args.a or "") .. " " .. (args.b or ""))
+                elseif w == "drop" then dropAll()
+                elseif w == "prompt" then promptOn(args.a, false)
+                elseif w == "at" then promptOn(args.a, true)
+                elseif w == "label" then setLabel(args.a or "pickup_generic")
+                elseif w == "labels" then cycleLabels()
+                elseif w == "text" then setText(args.a or "pickup_generic")
+                elseif w == "unprompt" then unprompt()
+                else say("one of: " .. USAGE)
+                end
+            end)
+            if not ok then
+                say("failed: " .. tostring(err))
+            end
+        end)
+    end,
+}
+
+Events.on("resource:stopping", function()
+    unprompt()
+    pcall(dropAll)
+end)
