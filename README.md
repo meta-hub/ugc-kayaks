@@ -12,6 +12,13 @@ Open the F8 console. Everything it finds is printed there and in `ugc.log`.
 
 **Racks (is each rack one part of its own?)**
 
+`/kl racks`, by the car or in it, lists every rack the mod shop's catalogue
+knows for that car (roof racks, utility racks, the universal bed rack), each
+marked `ON` or `off` for whether it is on the car now, with its slot. Fit one
+with `/modshop` and **buy it** (a preview is taken off again), then run it.
+
+Or, to see everything that changed:
+
 1. Stand by the car, or sit in it: `/kl remember`.
 2. Fit one rack (Roof or Rear Bed) at a mod shop.
 3. Back by the same car: `/kl diff`. It lists the parts added and removed.

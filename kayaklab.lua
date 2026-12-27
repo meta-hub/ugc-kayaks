@@ -1,7 +1,8 @@
 -- kayaklab: the N292 probe for the kayaks mod (gta6-ugc-mp
 -- docs/CARRY-AND-ROOF-LOADS.md). Two questions only:
---   1. Is each rack (Roof, Rear Bed) one part of its own?  /kl remember, fit
---      it at a mod shop, /kl diff.  /kl parts lists a car's parts.
+--   1. Is each rack (Roof, Rear Bed) one part of its own?  /kl racks lists the
+--      racks the mod shop knows for the car, on or off.  /kl remember, fit it,
+--      /kl diff shows what changed.  /kl parts lists a car's parts.
 --   2. Does TASK_CARRIABLE take a kayak when a script forces it?  /kl carry
 --      tries every config by itself; /kl carry <n> [slot] one, to look at.
 --      /kl plain is the shoulder carry the mod will use, tuned live with keys.
@@ -144,6 +145,68 @@ local function diff()
     end
     say(("model 0x%016X: %d added [%s], %d removed [%s]"):format(model, #added, table.concat(added, " "),
         #removed, table.concat(removed, " ")))
+end
+
+-- `/kl racks`: every rack the mod shop's catalogue (MODS, from
+-- @modshop/catalogue.lua) knows for this car, and whether it is on the car
+-- now, by either of its numbers (the part's name or its shop item's).
+local modelName = {}
+for name in pairs(MODS.models) do
+    modelName[Hash.modelKey(name)] = name
+end
+
+local function isRack(cat, name)
+    return (cat == "roof" or cat == "truckbed")
+        and (name:find("rack", 1, true) or name:find("roof_att", 1, true)) ~= nil
+end
+
+local function signed32(n)
+    n = n & 0xFFFFFFFF
+    return n >= 0x80000000 and n - 0x100000000 or n
+end
+
+local function slotOf(n)
+    local ok, slot = pcall(VEHICLE.N_0xAC7E989CA0303B7A, signed32(n))
+    if ok and math.tointeger(slot) and slot ~= 0 then
+        return hex(slot)
+    end
+    return "?"
+end
+
+local function racks()
+    local c = car()
+    if not c then
+        return say("no car within 8 m")
+    end
+    local model = ENTITY.GetEntityModel(c)
+    local name = modelName[model]
+    local on = {}
+    for _, p in ipairs(Vehicles.parts(c)) do
+        on[p & 0xFFFFFFFF] = true
+    end
+    local rows = {}
+    local function consider(cat, full, label)
+        if isRack(cat, full) then
+            local a, b = Hash.joaat(full) & 0xFFFFFFFF, Hash.joaat("vehiclemod_" .. full) & 0xFFFFFFFF
+            local mark = on[a] and "ON (part)" or on[b] and "ON (item)" or "off"
+            rows[#rows + 1] = ("%s %s \"%s\" %s slot=%s"):format(mark, full, label, cat, slotOf(b))
+        end
+    end
+    for _, row in ipairs(name and MODS.models[name] or {}) do
+        consider(row[1], name .. "_" .. row[2], row[3])
+    end
+    for _, row in ipairs(MODS.shared) do
+        consider(row[1], row[2], row[3])
+    end
+    local count = 0
+    for _ in pairs(on) do
+        count = count + 1
+    end
+    say(("%s (0x%016X), %d parts on it, %d racks in the catalogue:"):format(name or "a model the catalogue lacks",
+        model, count, #rows))
+    for _, line in ipairs(rows) do
+        say("  " .. line)
+    end
 end
 
 -- 2. Carrying --------------------------------------------------------------------
@@ -381,7 +444,7 @@ end
 
 Commands.register {
     name = "kl",
-    help = "Kayak probe (N292): parts, remember, diff, carry, carry <n> [slot], stop, plain (shoulder carry, tune with keys), pose x y z pitch roll yaw, drop",
+    help = "Kayak probe (N292): racks, parts, remember, diff, carry, carry <n> [slot], stop, plain (shoulder carry, tune with keys), pose x y z pitch roll yaw, drop",
     params = {
         { name = "what", type = "string" },
         { name = "a", type = "string", optional = true },
@@ -392,6 +455,8 @@ Commands.register {
             local ok, err = pcall(function()
                 if args.what == "parts" then
                     partsOf()
+                elseif args.what == "racks" then
+                    racks()
                 elseif args.what == "remember" then
                     remember()
                 elseif args.what == "diff" then
@@ -408,7 +473,7 @@ Commands.register {
                 elseif args.what == "drop" then
                     drop()
                 else
-                    say("one of: parts, remember, diff, carry, carry <n> [slot], stop, plain, pose x y z pitch roll yaw, drop")
+                    say("one of: racks, parts, remember, diff, carry, carry <n> [slot], stop, plain, pose x y z pitch roll yaw, drop")
                 end
             end)
             if not ok then
