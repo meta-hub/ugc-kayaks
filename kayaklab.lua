@@ -22,7 +22,7 @@
 --                            nearest kayak; watch for the prompt and press E
 --        /kl at [n]          the same, at the kayak's position instead
 --        /kl label <name|0xhex>   label it (a key such as pickup_generic)
---        /kl labels [verbs]  every label in the list (or the guessed verbs), 3 s
+--        /kl labels [verbs|down]  every label in the list (or a list of guesses), 3 s
 --                            each, named in the hint
 --        /kl text <name|0xhex>    the label as a text object instead
 --        /kl unprompt        remove it
@@ -162,6 +162,143 @@ local VERBS = {
     "prompt_pick_up",
     "prompt_pickup",
     "prompt_carry",
+}
+
+-- Second round, for put down: `/kl labels down`.
+local DOWN = {
+    "interact_put",
+    "put_generic",
+    "prompt_put",
+    "interact_putdown",
+    "putdown_generic",
+    "prompt_putdown",
+    "interact_put_down",
+    "put_down_generic",
+    "prompt_put_down",
+    "interact_set",
+    "set_generic",
+    "prompt_set",
+    "interact_set_down",
+    "set_down_generic",
+    "prompt_set_down",
+    "interact_setdown",
+    "setdown_generic",
+    "prompt_setdown",
+    "interact_lay",
+    "lay_generic",
+    "prompt_lay",
+    "interact_lay_down",
+    "lay_down_generic",
+    "prompt_lay_down",
+    "interact_lower",
+    "lower_generic",
+    "prompt_lower",
+    "interact_dump",
+    "dump_generic",
+    "prompt_dump",
+    "interact_discard",
+    "discard_generic",
+    "prompt_discard",
+    "interact_throw",
+    "throw_generic",
+    "prompt_throw",
+    "interact_toss",
+    "toss_generic",
+    "prompt_toss",
+    "interact_let_go",
+    "let_go_generic",
+    "prompt_let_go",
+    "interact_letgo",
+    "letgo_generic",
+    "prompt_letgo",
+    "interact_ground",
+    "ground_generic",
+    "prompt_ground",
+    "interact_down",
+    "down_generic",
+    "prompt_down",
+    "interact_deposit",
+    "deposit_generic",
+    "prompt_deposit",
+    "interact_dropoff",
+    "dropoff_generic",
+    "prompt_dropoff",
+    "interact_drop_off",
+    "drop_off_generic",
+    "prompt_drop_off",
+    "interact_unload",
+    "unload_generic",
+    "prompt_unload",
+    "interact_unpack",
+    "unpack_generic",
+    "prompt_unpack",
+    "interact_place_down",
+    "place_down_generic",
+    "prompt_place_down",
+    "interact_leave",
+    "leave_generic",
+    "prompt_leave",
+    "interact_abandon",
+    "abandon_generic",
+    "prompt_abandon",
+    "interact_release",
+    "release_generic",
+    "prompt_release",
+    "interact_free",
+    "free_generic",
+    "prompt_free",
+    "interact_stand",
+    "stand_generic",
+    "prompt_stand",
+    "interact_rest",
+    "rest_generic",
+    "prompt_rest",
+    "interact_plant",
+    "plant_generic",
+    "prompt_plant",
+    "interact_position",
+    "position_generic",
+    "prompt_position",
+    "interact_stop_carry",
+    "stop_carry_generic",
+    "prompt_stop_carry",
+    "interact_stopcarrying",
+    "stopcarrying_generic",
+    "prompt_stopcarrying",
+    "interact_stop_carrying",
+    "stop_carrying_generic",
+    "prompt_stop_carrying",
+    "interact_end",
+    "end_generic",
+    "prompt_end",
+    "interact_cancel",
+    "cancel_generic",
+    "prompt_cancel",
+    "interact_dismiss",
+    "dismiss_generic",
+    "prompt_dismiss",
+    "interact_finish",
+    "finish_generic",
+    "prompt_finish",
+    "carry_drop",
+    "carry_place",
+    "carry_putdown",
+    "carry_put_down",
+    "drop_carry",
+    "place_carry",
+    "drop_item",
+    "place_item",
+    "item_drop",
+    "item_place",
+    "drop_object",
+    "place_object",
+    "object_drop",
+    "object_place",
+    "pickup_drop",
+    "pickup_place",
+    "putdown",
+    "drop",
+    "place",
 }
 
 local function say(text)
@@ -482,7 +619,7 @@ local function cycleLabels(which)
     if not prompt then
         return say("no prompt (/kl prompt)")
     end
-    local list = which == "verbs" and VERBS or LABELS
+    local list = which == "verbs" and VERBS or which == "down" and DOWN or LABELS
     labelCycle = labelCycle + 1
     local mine = labelCycle
     for i, v in ipairs(list) do
@@ -497,7 +634,7 @@ end
 
 -- Commands -------------------------------------------------------------------------
 
-local USAGE = "body [n] [flags] [alive], bodies, stop, show, hide, kayak, pose x y z pitch roll heading, drop, prompt [n], at [n], label <name|0xhex>, labels [verbs], text <name|0xhex>, unprompt"
+local USAGE = "body [n] [flags] [alive], bodies, stop, show, hide, kayak, pose x y z pitch roll heading, drop, prompt [n], at [n], label <name|0xhex>, labels [verbs|down], text <name|0xhex>, unprompt"
 
 Commands.register {
     name = "kl",
