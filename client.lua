@@ -3,6 +3,9 @@
 -- and the /kayakrack editor that places the slots. The server keeps the
 -- layouts (server.lua).
 --
+-- The game's own prompt and carry pose (game.lua) are used where the game
+-- allows them; the hint and a plain carry stand in where it doesn't.
+--
 -- Core shares what this does without being told (gta6-ugc-mp N294): a kayak
 -- fixed on the player's ped is theirs while they hold it, and one fixed on
 -- anyone's parked car goes to that car's owner. A kayak taken off a car is
@@ -16,12 +19,15 @@ local GRACE = 1000        -- ms a held kayak may take to be ours before letting 
 local SCAN_EVERY = 500    -- ms
 local MOST_UNDO = 100
 
--- Kept from sprinting, jumping, taking cover, aiming, the weapon wheel and
--- getting in while carrying. GTA VI names controls by the joaat of their name.
+-- Kept from sprinting, jumping, taking cover, aiming and the weapon wheel
+-- while carrying. GTA VI names controls by the joaat of their name. Getting
+-- in (F) is blocked too in a plain carry; with the game's prompts, F is
+-- theirs, and getting in ends the game's carry, which puts the kayak down.
 local BLOCKED = {}
-for i, name in ipairs({ "SPRINT", "JUMP", "COVER", "AIM", "ATTACK", "SELECT_WEAPON", "ENTER" }) do
+for i, name in ipairs({ "SPRINT", "JUMP", "COVER", "AIM", "ATTACK", "SELECT_WEAPON" }) do
     BLOCKED[i] = Hash.joaat("INPUT_" .. name)
 end
+local ENTER = Hash.joaat("INPUT_ENTER")
 
 local function me()
     return PLAYER.PlayerPedId()
@@ -221,7 +227,7 @@ end
 
 -- What is near ------------------------------------------------------------------------
 
-local carrying            -- { handle, load, since } while the ped holds one
+local carrying            -- { handle, load, since, pose } while the ped holds one
 local action              -- what E does now: { kind, kayak, car, slot }
 local ghosts = {}         -- the editor's, never kayaks to carry: handle -> true
 local editing             -- the editor's state, while it is open
@@ -339,23 +345,42 @@ end
 
 -- Carrying ------------------------------------------------------------------------------
 
+-- The kayak goes on the shoulder at once; the game's carry pose follows when
+-- the ped for it is made (game.lua), and a plain carry stays if it isn't.
 local function pickUp(kayak, load)
     local ped = me()
     fix(kayak, ped, LOADS[load].carry)
     ENTITY.SetEntityNoCollisionEntity(kayak, ped, true)
-    carrying = { handle = kayak, load = load, since = Timer.now() }
+    local held = { handle = kayak, load = load, since = Timer.now() }
+    carrying = held
+    if ShoulderCarry.works then
+        Thread.spawn(function()
+            local pose = ShoulderCarry.start()
+            if carrying == held then
+                held.pose = pose
+            else
+                ShoulderCarry.stop(pose)
+            end
+        end)
+    end
+end
+
+local function letGo()
+    local held = carrying
+    carrying = nil
+    ShoulderCarry.stop(held.pose)
+    return held.handle
 end
 
 local function loadOn(car, slot)
-    local kayak = carrying.handle
+    local kayak = letGo()
     fix(kayak, car, slot)
     ENTITY.SetEntityNoCollisionEntity(kayak, car, true)
-    carrying = nil
 end
 
 local function putDown()
-    local kayak, ped = carrying.handle, me()
-    carrying = nil
+    local ped = me()
+    local kayak = letGo()
     ENTITY.DetachEntity(kayak, true, true)
     local at = ENTITY.GetOffsetFromEntityInWorldCoords(ped, { x = 0, y = 1.5, z = -0.5 })
     ENTITY.SetEntityCoords(kayak, at, false, false, false, false, -1.0)
@@ -363,11 +388,22 @@ local function putDown()
     pcall(VEHICLE.SetVehicleOnGroundProperly, kayak, false, 0, false)
 end
 
--- E: whatever `choose` said.
-local function act()
-    if KAYAKLAB_QUIET then -- the N306 probe's prompt test has E
-        return
+-- What the game's prompt or the hint offers for `a`.
+local function offer(a)
+    if not a or (a.kind == "down" and carrying and carrying.pose) then
+        -- Carrying in the game's pose, its own Drop and Throw are offered.
+        GamePrompt.clear()
+        hint(nil)
+    elseif a.kind ~= "down" and GamePrompt.show(a.kind, a.kind == "load" and a.car or a.kayak) then
+        hint(nil)
+    else
+        GamePrompt.clear()
+        hint(HINTS[a.kind])
     end
+end
+
+-- E, or the game's prompt: whatever `choose` says.
+local function act()
     local a = choose()
     if not a then
         return
@@ -380,7 +416,7 @@ local function act()
         putDown()
     end
     action = choose()
-    hint(action and HINTS[action.kind])
+    offer(action)
 end
 
 Commands.register {
@@ -399,16 +435,32 @@ local function carry()
     for _, control in ipairs(BLOCKED) do
         PAD.DisableControlAction(0, control, true)
     end
+    if not carrying.pose then
+        PAD.DisableControlAction(0, ENTER, true)
+    end
     if not ENTITY.DoesEntityExist(k) then
-        carrying = nil
+        letGo()
         return
     end
     ENTITY.SetEntityNoCollisionEntity(k, ped, true)
     if PED.IsPedDeadOrDying(ped, true) then
+        letGo()
         ENTITY.DetachEntity(k, true, true)
-        carrying = nil
-    elseif Timer.now() - carrying.since > GRACE and ENTITY.GetEntityAttachedTo(k) ~= ped then
-        carrying = nil
+        return
+    end
+    if Timer.now() - carrying.since > GRACE and ENTITY.GetEntityAttachedTo(k) ~= ped then
+        letGo()
+        return
+    end
+    if carrying.pose then
+        ENTITY.SetEntityNoCollisionEntity(k, carrying.pose.ped, true)
+        local state = ShoulderCarry.state(carrying.pose)
+        if state == "ended" then
+            putDown() -- the game's Drop or Throw
+        elseif state == "failed" then
+            ShoulderCarry.stop(carrying.pose)
+            carrying.pose = nil
+        end
     end
 end
 
@@ -962,9 +1014,14 @@ local function tick(now, scanned)
     if editing then
         showGhosts(dt)
     end
+    local used = GamePrompt.used()
+    if used and action and action.kind == used then
+        act()
+        return now
+    end
     if now - scanned >= SCAN_EVERY then
         action = choose()
-        hint(action and HINTS[action.kind])
+        offer(action)
         return now
     end
     return scanned
@@ -986,8 +1043,12 @@ Thread.spawn(function()
 end)
 
 Events.on("resource:stopping", function()
-    if carrying and ENTITY.DoesEntityExist(carrying.handle) then
-        ENTITY.DetachEntity(carrying.handle, true, true)
+    GamePrompt.clear()
+    if carrying then
+        local k = letGo()
+        if ENTITY.DoesEntityExist(k) then
+            ENTITY.DetachEntity(k, true, true)
+        end
     end
     RackCam.stop()
     clearGhosts()

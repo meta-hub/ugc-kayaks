@@ -132,7 +132,7 @@ local function boot(opts)
             w.ghostsMade[w.next] = true
             return w.next
         end,
-        nearby = function() local out = {}; for id in pairs(w.cars) do out[#out + 1] = id end; table.sort(out); return out end,
+        nearby = function() local out = {}; for id, c in pairs(w.cars) do if not c.ped then out[#out + 1] = id end end; table.sort(out); return out end,
         parts = function(e) return table.move(car(e).parts, 1, #car(e).parts, 1, {}) end,
     }
     w.clock = 0
@@ -160,8 +160,49 @@ local function boot(opts)
     env.Net = { toServer = function(name, ...) w.toServer[#w.toServer + 1] = { name = name, args = { ... } } end }
     env.Events = { on = function(name, fn) handlers[name] = fn end }
     env.Commands = { register = function(def) commands[def.name] = def end }
+    if opts.game then
+        -- The game's prompt and carry (game.lua), as the N306 probe found them.
+        w.prompts, w.nextPrompt = {}, 0
+        env.PLAYER.N_0x80354D9FD1E3C19F = function(kind, pos, entity, offset, a, b, c, d)
+            assert(math.type(kind) == "integer" and kind >= -0x80000000 and kind < 0x80000000, "a signed hash")
+            w.nextPrompt = w.nextPrompt + 1
+            w.prompts[w.nextPrompt] = { entity = entity, kind = kind }
+            w.prompt = w.nextPrompt
+            return w.nextPrompt
+        end
+        env.PLAYER.ClearInteractionActionFlagBit1 = function(id) w.prompts[id].granted = true end
+        env.PLAYER.SetInteractionActionLabel = function(id, label) w.prompts[id].label = label & 0xFFFFFFFF end
+        env.PLAYER.N_0x00F6E2618E1D85F7 = function(id) w.prompts[id] = nil; if w.prompt == id then w.prompt = nil end end
+        env._UNNAMED = {
+            IsInteractionActionFlagBit20Set = function(id)
+                local used = w.used == id
+                if used then w.used = nil end
+                return used
+            end,
+        }
+        env.Peds = {
+            spawn = function(key, pos)
+                w.next = w.next + 1
+                w.cars[w.next] = { key = key, pos = { pos.x, pos.y, pos.z }, rot = { x = 0, y = 0, z = 0 }, parts = {}, ped = true }
+                return w.next
+            end,
+        }
+        env.ENTITY.GetEntityModel = function(e) return e == PED and modelKey("player_zero") or car(e).key end
+        env.ENTITY.SetEntityHealth = function(e, h) car(e).health = h end
+        env.ENTITY.GetCarriableEntityState = function() return w.carryState or 5 end
+        env.TASK.RequestCarriableConfig = function() end
+        env.TASK.HasRequestedCarriableConfigLoaded = function() return true end
+        env.TASK.TaskCarriable = function(ped, config, carrier, slot, flags)
+            assert(config == 0xD1AC017E and carrier == PED, "the people carry, by the player")
+            if not w.refuseCarry then w.carry = ped end
+        end
+        env.PED.IsPedCarryingSomething = function() return w.carry ~= nil end
+        env.PED.DetachCarriableEntity = function(e) if w.carry == e then w.carry = nil end end
+        local delete = env.ENTITY.DeleteEntity
+        env.ENTITY.DeleteEntity = function(e) if w.carry == e then w.carry = nil end; return delete(e) end
+    end
     env.KAYAKS_TEST = {}
-    for _, f in ipairs({ "config.lua", "loads.lua", "racks.lua", "camera.lua", "client.lua" }) do
+    for _, f in ipairs({ "config.lua", "loads.lua", "racks.lua", "camera.lua", "game.lua", "client.lua" }) do
         assert(loadfile(dir .. "/" .. f, "t", env))()
     end
     table.remove(w.spawned, 1) -- the loop that runs every frame; tests tick by hand
@@ -321,6 +362,80 @@ do
     check(w.api.state().carrying, "a moment's grace for the server's answer")
     w.tick()
     check(not w.api.state().carrying, "once it isn't on the ped after a second, carrying stops")
+end
+
+-- The game's prompt and carry pose ----------------------------------------------------------
+
+do
+    local w = boot({ game = true })
+    layoutsFor(w)
+    local truck = w.add("rebel", { 0, 0, 0.5 }, 0, { BED })
+    local kayak = w.add("kayak", { 6, 5, 0.2 }, 0)
+    w.pedAt = { 6, 3.5, 1 }
+    w.tick()
+    local p = w.prompts[w.prompt or 0]
+    check(p and p.entity == kayak and p.granted and p.label == joaat("pickup_generic"), "the game's Pick up prompt on the kayak")
+    check(not w.hint(), "and no hint of our own")
+    w.used = w.prompt
+    w.tick()
+    local c = w.cars[kayak]
+    check(c.on == PED, "using it picks the kayak up")
+    w.flush()
+    local body = w.carry
+    check(body and w.cars[body].ped and w.cars[body].health == 0, "the game carries an unseen limp ped, for its pose")
+    w.tick()
+    check(w.prompt == nil and not w.hint(), "carrying: the game's own Drop and Throw, nothing of ours")
+    local enter = w.blocked[joaat("INPUT_ENTER")] or 0
+    w.tick()
+    check((w.blocked[joaat("INPUT_ENTER")] or 0) == enter and (w.blocked[joaat("INPUT_SPRINT")] or 0) > 0,
+        "F is left to the game's prompts; sprinting is still blocked")
+
+    w.pedAt = { 2.5, -1.2, 1 }
+    w.tick()
+    p = w.prompts[w.prompt or 0]
+    check(p and p.entity == truck and p.label == joaat("stow_generic"), "by a car with a free slot: the game's stow prompt on the car")
+    w.used = w.prompt
+    w.tick()
+    check(c.on == truck and near(c.offset[1], 0.45), "loaded into the nearest slot")
+    check(w.carry == nil and w.cars[body] == nil, "the pose ends and its ped is gone")
+
+    w.tick()
+    p = w.prompts[w.prompt or 0]
+    check(p and p.entity == kayak and p.label == joaat("interact_detach"), "a loaded kayak: the game's detach prompt")
+    w.used = w.prompt
+    w.tick()
+    w.flush()
+    check(c.on == PED and w.carry ~= nil, "taken off, into the carry pose again")
+
+    -- The game's Drop: the carry ends, so the kayak goes down.
+    w.pedAt = { 20, 20, 1 }
+    w.tick()
+    body = w.carry
+    w.carry, w.carryState = nil, 0
+    w.tick()
+    check(c.on == nil and c.grounded and not w.api.state().carrying, "the game's Drop puts the kayak down")
+    check(w.cars[body] == nil, "and its ped is gone")
+end
+
+do
+    -- The game won't carry the ped: a plain carry stays.
+    local w = boot({ game = true })
+    w.refuseCarry = true
+    local kayak = w.add("kayak", { 1, 0, 0.2 }, 0)
+    w.tick()
+    w.used = w.prompt
+    w.tick()
+    w.flush()
+    w.tick()
+    w.tick()
+    w.tick()
+    w.tick()
+    check(w.cars[kayak].on == PED and w.api.state().carrying, "no pose after 2 s: still carried")
+    local peds = 0
+    for _, c in pairs(w.cars) do if c.ped then peds = peds + 1 end end
+    check(peds == 0, "the ped is gone")
+    w.tick()
+    check(w.hint() == "Put down" and (w.blocked[joaat("INPUT_ENTER")] or 0) > 0, "and E puts it down, with getting in blocked")
 end
 
 -- The editor ------------------------------------------------------------------------------

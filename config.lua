@@ -1,7 +1,7 @@
 -- What owners may want to change. Both sides read it.
 CONFIG = {
-    -- Picks up a kayak, loads it on a car, takes it off, puts it down. The
-    -- command is always /kayak.
+    -- Where the game's own prompts don't work: picks up a kayak, loads it on a
+    -- car, takes it off, puts it down. The command is always /kayak.
     key = "E",
 
     -- A kayak this near can be picked up, and a car this near loaded or

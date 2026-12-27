@@ -4,12 +4,18 @@ A mod for gta6-ugc-mp servers: carry a kayak on your shoulder and strap it on a
 car's rack. Needs a client and server with held vehicles (protocol 28,
 gta6-ugc-mp N294).
 
-**Playing.** Walk up to a kayak on land and press **E** to put it on your
-shoulder. While you carry it you can't run, jump, aim or get in anything. By a
-car with a free slot on its rack, **E** straps it on; anywhere else **E** puts
-it down in front of you. By a kayak on a car nobody is driving, **E** takes it
-off, whoever's car it is. A kayak on water is for paddling: get in with F as
-usual. Kayaks come from `/car kayak` for now.
+**Playing.** The game's own prompts show what you can do, on its interact
+key (F). Walk up to a kayak on land and **Pick up** puts it on your shoulder,
+held the way the game carries things over the shoulder. While you carry it you
+can't run, jump or aim. By a car with a free slot on its rack, the game's
+stow prompt straps it on; the game's own **Drop** (or Throw) puts it down in
+front of you, and so does getting in a car. By a kayak on a car nobody is
+driving, the detach prompt takes it off, whoever's car it is. A kayak on water
+is for paddling: get in with F as usual. Kayaks come from `/car kayak` for now.
+
+If the game refuses its prompts or its carry, the mod falls back to its own:
+a hint at the bottom of the screen, **E** for each step, and the kayak held on
+the shoulder without the pose.
 
 Other players see the kayak on your shoulder, and on the car once it is
 strapped on. A kayak strapped on someone else's car belongs to that car's
