@@ -21,8 +21,8 @@ local MOST_UNDO = 100
 
 -- Kept from sprinting, jumping, taking cover, aiming and the weapon wheel
 -- while carrying. GTA VI names controls by the joaat of their name. Getting
--- in (F) is blocked too in a plain carry; with the game's prompts, F is
--- theirs, and getting in ends the game's carry, which puts the kayak down.
+-- in (F) is blocked too in a plain carry; in the game's carry pose, getting
+-- in ends the carry, which puts the kayak down.
 local BLOCKED = {}
 for i, name in ipairs({ "SPRINT", "JUMP", "COVER", "AIM", "ATTACK", "SELECT_WEAPON" }) do
     BLOCKED[i] = Hash.joaat("INPUT_" .. name)

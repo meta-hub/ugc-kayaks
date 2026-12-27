@@ -5,21 +5,16 @@
 
 -- The prompt -----------------------------------------------------------------------------
 -- An interaction registered on an entity shows the game's prompt with its own
--- key (F). A use reads as one frame of "completed", so it is checked every
+-- key (R for this type). A use reads as one frame of "completed", so it is checked every
 -- frame. Hashes go to these int parameters as signed numbers.
 
 GamePrompt = { works = true }
 
-local INTERACTION = 0x86466347
+-- Of the 14 types the scripts register, this one shows in the prompt corner
+-- on R. 0x86466347 floats over the entity on F, which is also getting in a
+-- car, so a kayak on a car kept the player out of it.
+local INTERACTION = 0x9CE3CBAE
 
--- TEMPORARY: the interaction types the scripts register, to find one on E
--- rather than F (F is also getting in a car). `/kayakprompttype <n>` switches;
--- remove with the command once a type is chosen.
-local TYPES = {
-    0x86466347, 0x881F0204, 0x0A69B3A2, 0x7E8AC807, 0xFA7CD27F, 0x7576AE41,
-    0x5B38252B, 0x9CE3CBAE, 0x7C4E820A, 0x6890ED70, 0x3D324994, 0x32D123B6,
-    0x219D0EAD, 0xDB6DBC28,
-}
 local ZERO = { x = 0, y = 0, z = 0 }
 
 -- Labels the game has: "Pick up", stow (load), detach (take off).
@@ -93,21 +88,6 @@ function GamePrompt.clear()
     GamePrompt.show(nil)
 end
 
-Commands.register {
-    name = "kayakprompttype",
-    help = "TEMPORARY: use interaction type n (1-14) for the kayak prompts, to see its key",
-    params = { { name = "n", type = "number" } },
-    run = function(_, args)
-        local kind = TYPES[math.tointeger(args.n) or 0]
-        if not kind then
-            return Log.info(("kayaks: a type from 1 to %d"):format(#TYPES))
-        end
-        INTERACTION = kind
-        GamePrompt.works = true
-        GamePrompt.clear()
-        Log.info(("kayaks: prompt type %d (0x%08X); walk up to a kayak"):format(args.n, kind))
-    end,
-}
 
 -- The carry pose -------------------------------------------------------------------------
 -- A kayak isn't carriable, but a limp ped is: the player carries an unseen one
