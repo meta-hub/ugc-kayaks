@@ -30,7 +30,6 @@
 
 local ORDER = 2
 local KAYAK = Hash.modelKey("kayak")
-local PERSON = Hash.modelKey("s_m_m_security_00")
 local CONTEXT = Hash.joaat("INPUT_CONTEXT")
 
 -- Carry configs as the game's scripts pass them, most used first; the first
@@ -154,12 +153,13 @@ local function deleteBody()
     body = nil
 end
 
--- A ped beside the player, out of sight (Peds.spawn makes it invisible), and
+-- A ped of the player's own model beside them, out of sight (Peds.spawn
+-- makes it invisible), and
 -- limp unless `alive`: the scripts carry people who can't walk.
 local function makeBody(alive)
     deleteBody()
     local at = ENTITY.GetOffsetFromEntityInWorldCoords(me(), { x = 0, y = 0.8, z = 0 })
-    local ok, b = pcall(Peds.spawn, PERSON, at, 0)
+    local ok, b = pcall(Peds.spawn, ENTITY.GetEntityModel(me()), at, 0) -- the player's own model
     if not ok or not b or b == 0 then
         say("the ped couldn't be made: " .. tostring(b))
         return nil
@@ -185,7 +185,7 @@ local function carryBody(cfg, flags, alive, wait)
     TASK.ClearPedTasks(ped, false, false)
     local b = makeBody(alive)
     if not b then
-        return false
+        return false, false, nil, true
     end
     Thread.sleep(300)
     call("TASK", "RequestCarriableConfig", cfg, ped)
@@ -226,7 +226,12 @@ local function bodySweep()
     for _, flags in ipairs(FLAGS) do
         for i, cfg in ipairs(CONFIGS) do
             if stopAsked then break end
-            local took = carryBody(cfg, flags, false, 800)
+            local took, _, _, failed = carryBody(cfg, flags, false, 800)
+            if failed then
+                say("no ped, so the sweep stops")
+                stopAsked = true
+                break
+            end
             n = n + 1
             if took then
                 hits[#hits + 1] = ("%d %d"):format(i, flags)
