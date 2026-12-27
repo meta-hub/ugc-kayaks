@@ -22,7 +22,8 @@
 --                            nearest kayak; watch for the prompt and press E
 --        /kl at [n]          the same, at the kayak's position instead
 --        /kl label <name|0xhex>   label it (a key such as pickup_generic)
---        /kl labels          every label in the list, 3 s each, named in the hint
+--        /kl labels [verbs]  every label in the list (or the guessed verbs), 3 s
+--                            each, named in the hint
 --        /kl text <name|0xhex>    the label as a text object instead
 --        /kl unprompt        remove it
 --
@@ -66,6 +67,101 @@ local LABELS = {
     0xC1A69AC3, 0x81BF6893, 0x68D4218E, 0x1D95ED45, 0xFD506A00, 0xE5A82A19, 0xDECF669F,
     0xDA4E56C6, 0xAB88AC30, 0xA106B2F6, 0xA07C421E, 0x6F0E0F44, 0x6D0216F3, 0x66F4D998,
     0x42D64FC9, 0x4028330A, 0xF237C571, 0xEC3E83D3, 0xC2E337A8, 0xC096BF17, 0x97F3D0C1,
+}
+
+-- Guesses after the keys the game is known to have (interact_<verb>,
+-- pickup_generic): `/kl labels verbs`.
+local VERBS = {
+    "interact_put_down",
+    "put_down_generic",
+    "interact_putdown",
+    "putdown_generic",
+    "interact_drop",
+    "drop_generic",
+    "interact_place",
+    "place_generic",
+    "interact_set_down",
+    "set_down_generic",
+    "interact_stow",
+    "stow_generic",
+    "interact_store",
+    "store_generic",
+    "interact_stash",
+    "stash_generic",
+    "interact_load",
+    "load_generic",
+    "interact_unload",
+    "unload_generic",
+    "interact_take",
+    "take_generic",
+    "interact_take_off",
+    "take_off_generic",
+    "interact_remove",
+    "remove_generic",
+    "interact_detach",
+    "detach_generic",
+    "interact_attach",
+    "attach_generic",
+    "interact_mount",
+    "mount_generic",
+    "interact_dismount",
+    "dismount_generic",
+    "interact_strap",
+    "strap_generic",
+    "interact_unstrap",
+    "unstrap_generic",
+    "interact_carry",
+    "carry_generic",
+    "interact_lift",
+    "lift_generic",
+    "interact_grab",
+    "grab_generic",
+    "interact_hold",
+    "hold_generic",
+    "interact_release",
+    "release_generic",
+    "interact_pick_up",
+    "pick_up_generic",
+    "interact_pickup",
+    "pickup_generic",
+    "interact_collect",
+    "collect_generic",
+    "interact_equip",
+    "equip_generic",
+    "interact_unequip",
+    "unequip_generic",
+    "interact_holster",
+    "holster_generic",
+    "interact_launch",
+    "launch_generic",
+    "interact_push",
+    "push_generic",
+    "interact_return",
+    "return_generic",
+    "interact_leave",
+    "leave_generic",
+    "interact_put_away",
+    "put_away_generic",
+    "interact_putaway",
+    "putaway_generic",
+    "interact_use",
+    "use_generic",
+    "interact_move",
+    "move_generic",
+    "interact_swap",
+    "swap_generic",
+    "interact_rack",
+    "rack_generic",
+    "prompt_put_down",
+    "prompt_drop",
+    "prompt_place",
+    "prompt_stow",
+    "prompt_load",
+    "prompt_unload",
+    "prompt_take",
+    "prompt_pick_up",
+    "prompt_pickup",
+    "prompt_carry",
 }
 
 local function say(text)
@@ -382,17 +478,18 @@ local function promptOn(n, atPosition)
     watch(prompt)
 end
 
-local function cycleLabels()
+local function cycleLabels(which)
     if not prompt then
         return say("no prompt (/kl prompt)")
     end
+    local list = which == "verbs" and VERBS or LABELS
     labelCycle = labelCycle + 1
     local mine = labelCycle
-    for i, v in ipairs(LABELS) do
+    for i, v in ipairs(list) do
         if labelCycle ~= mine or not prompt then return end
         setLabel(v)
         local _, name = keyOf(v)
-        show(("label %d/%d: %s"):format(i, #LABELS, name))
+        show(("label %d/%d: %s"):format(i, #list, name))
         Thread.sleep(3000)
     end
     say("labels done")
@@ -400,7 +497,7 @@ end
 
 -- Commands -------------------------------------------------------------------------
 
-local USAGE = "body [n] [flags] [alive], bodies, stop, show, hide, kayak, pose x y z pitch roll heading, drop, prompt [n], at [n], label <name|0xhex>, labels, text <name|0xhex>, unprompt"
+local USAGE = "body [n] [flags] [alive], bodies, stop, show, hide, kayak, pose x y z pitch roll heading, drop, prompt [n], at [n], label <name|0xhex>, labels [verbs], text <name|0xhex>, unprompt"
 
 Commands.register {
     name = "kl",
@@ -429,7 +526,7 @@ Commands.register {
                 elseif w == "prompt" then promptOn(args.a, false)
                 elseif w == "at" then promptOn(args.a, true)
                 elseif w == "label" then setLabel(args.a or "pickup_generic")
-                elseif w == "labels" then cycleLabels()
+                elseif w == "labels" then cycleLabels(args.a)
                 elseif w == "text" then setText(args.a or "pickup_generic")
                 elseif w == "unprompt" then unprompt()
                 else say("one of: " .. USAGE)
